@@ -13,6 +13,7 @@ export interface PersonalizeEmailOptions {
   lead: LeadData;
   subjectTemplate: string;
   bodyTemplate: string;
+  useAi?: boolean;
 }
 
 export interface PersonalizedEmailResult {
@@ -78,14 +79,15 @@ export async function generatePersonalizedEmail({
   lead,
   subjectTemplate,
   bodyTemplate,
+  useAi = true,
 }: PersonalizeEmailOptions): Promise<PersonalizedEmailResult> {
   const fallbackSubject = replacePlaceholders(subjectTemplate, lead);
   const fallbackBody = replacePlaceholders(bodyTemplate, lead);
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
 
-  // If no Gemini API key is configured, fallback immediately
-  if (!apiKey) {
+  // If AI personalization is disabled or no Gemini API key is configured, fallback immediately
+  if (!useAi || !apiKey) {
     return {
       subject: fallbackSubject,
       body: fallbackBody,

@@ -35,10 +35,16 @@ export default async function AdminOverviewPage() {
 
   const { data: subscriptions } = await adminSupabase
     .from('subscriptions')
-    .select('daily_emails_sent, daily_email_limit, monthly_emails_sent, monthly_email_limit');
+    .select('*');
 
-  const totalDailySent = (subscriptions || []).reduce((acc, s) => acc + (s.daily_emails_sent || 0), 0);
-  const totalDailyCapacity = (subscriptions || []).reduce((acc, s) => acc + (s.daily_email_limit || 50), 0);
+  const totalDailySent = (subscriptions || []).reduce(
+    (acc, s: any) => acc + (s.daily_sent ?? s.daily_emails_sent ?? 0),
+    0
+  );
+  const totalDailyCapacity = (subscriptions || []).reduce(
+    (acc, s: any) => acc + (s.daily_limit ?? s.daily_email_limit ?? 50),
+    0
+  );
 
   return (
     <div className="space-y-8">

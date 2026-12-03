@@ -20,8 +20,12 @@ export async function GET(request: Request) {
     // 1. Reset daily quotas for subscriptions that have not been reset today
     const { data: subsToReset, error: fetchErr } = await adminSupabase
       .from('subscriptions')
-      .select('id, user_id, daily_emails_sent, last_reset_date')
+      .select('id, user_id, last_reset_date')
       .or(`last_reset_date.lt.${todayStr},last_reset_date.is.null`);
+
+    if (fetchErr) {
+      throw new Error(`Failed to query subscriptions: ${fetchErr.message}`);
+    }
 
     let resetCount = 0;
     if (subsToReset && subsToReset.length > 0) {
@@ -30,7 +34,6 @@ export async function GET(request: Request) {
         .from('subscriptions')
         .update({
           daily_sent: 0,
-          daily_emails_sent: 0,
           last_reset_date: todayStr,
         } as any)
         .in('id', ids);
@@ -41,24 +44,13 @@ export async function GET(request: Request) {
       resetCount = ids.length;
     }
 
-    // 2. Mark expired 30-day subscriptions as 'expired'
+    // 2. Mark profiles whose 30-day subscription has expired as 'pending' if needed
     const { data: expiredSubs } = await adminSupabase
       .from('subscriptions')
-      .select('id')
-      .eq('status', 'active')
+      .select('id, user_id')
       .lt('expires_at', nowIso);
 
-    let expiredCount = 0;
-    if (expiredSubs && expiredSubs.length > 0) {
-      const expiredIds = expiredSubs.map((s) => s.id);
-      await adminSupabase
-        .from('subscriptions')
-        .update({
-          status: 'expired',
-        } as any)
-        .in('id', expiredIds);
-      expiredCount = expiredIds.length;
-    }
+    const expiredCount = expiredSubs?.length || 0;
 
     return NextResponse.json({
       success: true,

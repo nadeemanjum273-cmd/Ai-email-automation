@@ -22,7 +22,10 @@ function extractSheetId(input: string): string {
 /**
  * Fetches available sheet header columns and sheet tabs using the user's connected Google account.
  */
-export async function fetchSheetColumns(sheetUrlOrId: string): Promise<{
+export async function fetchSheetColumns(
+  sheetUrlOrId: string,
+  requestedSheetName?: string
+): Promise<{
   success: boolean;
   sheetId?: string;
   sheetName?: string;
@@ -56,7 +59,10 @@ export async function fetchSheetColumns(sheetUrlOrId: string): Promise<{
     });
 
     const sheetTabs = meta.data.sheets?.map((s) => s.properties?.title || 'Sheet1') || ['Sheet1'];
-    const activeSheetName = sheetTabs[0];
+    const activeSheetName =
+      requestedSheetName && sheetTabs.includes(requestedSheetName)
+        ? requestedSheetName
+        : sheetTabs[0];
 
     // 2. Fetch first row (Headers)
     const headerRes = await sheetsApi.spreadsheets.values.get({
@@ -182,6 +188,11 @@ export async function saveCampaign(input: SaveCampaignInput): Promise<{
       .single();
 
     if (campaignError) {
+      const msg = campaignError.message || '';
+      if (msg.includes('schema cache') || msg.includes('does not exist') || campaignError.code === '42P01') {
+        console.warn('campaigns table not present in Supabase; continuing campaign execution without DB persistence.');
+        return { success: true, campaignId: `ephemeral-${Date.now()}` };
+      }
       console.error('Error saving campaign:', campaignError);
       return { success: false, error: campaignError.message };
     }

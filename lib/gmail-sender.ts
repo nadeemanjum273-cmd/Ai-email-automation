@@ -51,11 +51,17 @@ export async function sendGmailMessage({
     const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, 'utf-8').toString('base64')}?=`;
 
     // Convert newlines to HTML paragraphs/breaks if plain text is provided
+    const escapeHtml = (str: string) =>
+      str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
     const formattedHtml = htmlBody.includes('<p>') || htmlBody.includes('<br>')
       ? htmlBody
       : htmlBody
           .split('\n\n')
-          .map((p) => `<p style="margin: 0 0 12px 0; font-family: sans-serif; font-size: 14px; line-height: 1.5; color: #1e293b;">${p.replace(/\n/g, '<br/>')}</p>`)
+          .map((p) => `<p style="margin: 0 0 12px 0; font-family: sans-serif; font-size: 14px; line-height: 1.5; color: #1e293b;">${escapeHtml(p).replace(/\n/g, '<br/>')}</p>`)
           .join('');
 
     const headers: string[] = [

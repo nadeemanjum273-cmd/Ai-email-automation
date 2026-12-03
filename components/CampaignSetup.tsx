@@ -7,7 +7,9 @@ import {
   AlertCircle, 
   Send, 
   Clock, 
-  RefreshCw
+  RefreshCw,
+  Sparkles,
+  Eye
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchSheetColumns, saveCampaign } from '@/app/actions/campaign';
@@ -30,24 +32,37 @@ export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: Campai
   // Step B: Column Mappings
   const [columnName, setColumnName] = useState('');
   const [columnEmail, setColumnEmail] = useState('');
+  const [columnCompany, setColumnCompany] = useState('');
   const [columnNiche, setColumnNiche] = useState('');
   const [columnStatus, setColumnStatus] = useState('');
 
   // Step C: Subject & Body Templates
   const [campaignTitle, setCampaignTitle] = useState('Client Outreach Campaign');
+  const [senderName, setSenderName] = useState('');
+  const [useAiPersonalization, setUseAiPersonalization] = useState(true);
   const [subjectTemplate, setSubjectTemplate] = useState('Quick question regarding {{Company}}');
   const [bodyTemplate, setBodyTemplate] = useState(
     'Hi {{Name}},\n\nI was looking through {{Company}} and noticed your focus on {{Niche}}. We recently helped several similar businesses increase client acquisition with personalized outreach.\n\nWould you be open to a quick 5-minute chat sometime this week?\n\nBest regards,\nGrowth Outreach Team'
   );
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  const [previewResult, setPreviewResult] = useState<{
+    rowNumber: number;
+    email?: string;
+    subject: string;
+    body: string;
+    isAiGenerated: boolean;
+  } | null>(null);
 
   // Step D: Throttle & Launch
-  const [batchSize, setBatchSize] = useState<number>(Math.min(10, Math.max(5, remainingDailyQuota)));
+  const [batchSize, setBatchSize] = useState<number>(
+    remainingDailyQuota > 0 ? Math.min(10, remainingDailyQuota) : 1
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [campaignLaunched, setCampaignLaunched] = useState(false);
   const [isRunnerOpen, setIsRunnerOpen] = useState(false);
   const [runnerPayload, setRunnerPayload] = useState<CampaignPayload | null>(null);
 
-  const handleFetchColumns = async () => {
+  const handleFetchColumns = async (requestedTab?: string) => {
     if (!sheetUrl.trim()) {
       toast.error('Please enter a Google Sheet URL or ID.');
       return;
@@ -62,25 +77,34 @@ export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: Campai
     const toastId = toast.loading('Reading Google Sheet columns...');
 
     try {
-      const res = await fetchSheetColumns(sheetUrl.trim());
+      const res = await fetchSheetColumns(sheetUrl.trim(), requestedTab);
 
       if (res.success && res.columns) {
         setSheetId(res.sheetId || '');
         setSheetName(res.sheetName || 'Sheet1');
         setAvailableSheets(res.sheets || ['Sheet1']);
         setAvailableColumns(res.columns);
+        setPreviewResult(null);
 
         // Auto-detect common column headers
+        setColumnName('');
+        setColumnEmail('');
+        setColumnCompany('');
+        setColumnNiche('');
+        setColumnStatus('');
+
         res.columns.forEach((col) => {
           const lower = col.toLowerCase();
           if (lower.includes('name') || lower.includes('contact') || lower.includes('client')) setColumnName(col);
           if (lower.includes('email') || lower.includes('mail')) setColumnEmail(col);
-          if (lower.includes('niche') || lower.includes('category') || lower.includes('industry') || lower.includes('business'))
+          if (lower.includes('company') || lower.includes('org') || lower.includes('agency') || lower.includes('business'))
+            setColumnCompany(col);
+          if (lower.includes('niche') || lower.includes('category') || lower.includes('industry'))
             setColumnNiche(col);
           if (lower.includes('status') || lower.includes('state')) setColumnStatus(col);
         });
 
-        toast.success(`Successfully loaded ${res.columns.length} columns from Google Sheet.`, {
+        toast.success(`Successfully loaded ${res.columns.length} columns from "${res.sheetName || 'Sheet1'}".`, {
           id: toastId,
         });
       } else {
@@ -90,6 +114,57 @@ export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: Campai
       toast.error('Connection error occurred while fetching columns', { id: toastId });
     } finally {
       setIsFetchingColumns(false);
+    }
+  };
+
+  const handlePreviewLead = async () => {
+    if (!sheetId || !columnEmail) {
+      toast.error('Please fetch your Google Sheet and select the Email column first.');
+      return;
+    }
+    if (!subjectTemplate.trim() || !bodyTemplate.trim()) {
+      toast.error('Please enter a subject and body template first.');
+      return;
+    }
+
+    setIsPreviewLoading(true);
+    const toastId = toast.loading('Generating preview for first pending lead...');
+    try {
+      const response = await fetch('/api/campaign/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          spreadsheetId: sheetId,
+          sheetName: sheetName || 'Sheet1',
+          columnMapping: {
+            name: columnName,
+            email: columnEmail,
+            company: columnCompany,
+            niche: columnNiche,
+            status: columnStatus,
+          },
+          subjectTemplate,
+          bodyTemplate,
+          useAi: useAiPersonalization,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast.error(data.error || 'Failed to preview email', { id: toastId });
+        return;
+      }
+      setPreviewResult({
+        rowNumber: data.rowNumber,
+        email: data.lead?.email,
+        subject: data.subject,
+        body: data.body,
+        isAiGenerated: data.isAiGenerated,
+      });
+      toast.success(`Preview ready for Row ${data.rowNumber}`, { id: toastId });
+    } catch {
+      toast.error('Network error generating preview', { id: toastId });
+    } finally {
+      setIsPreviewLoading(false);
     }
   };
 
@@ -155,12 +230,15 @@ export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: Campai
           columnMapping: {
             name: columnName,
             email: columnEmail,
+            company: columnCompany,
             niche: columnNiche,
             status: columnStatus,
           },
           subjectTemplate,
           bodyTemplate,
           batchSize,
+          useAi: useAiPersonalization,
+          fromName: senderName.trim() || undefined,
         });
         setIsRunnerOpen(true);
       } else {
@@ -252,7 +330,7 @@ export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: Campai
               <button
                 type="button"
                 disabled={isFetchingColumns || !isGoogleConnected}
-                onClick={handleFetchColumns}
+                onClick={() => handleFetchColumns()}
                 className="py-2.5 px-5 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 active:bg-sky-800 transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-2 shrink-0"
               >
                 {isFetchingColumns ? (
@@ -272,6 +350,26 @@ export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: Campai
             <p className="text-[11px] text-slate-400 leading-relaxed">
               Ensure the Google Sheet is shared with your connected Google account and that row 1 contains your header columns.
             </p>
+
+            {availableSheets.length > 1 && (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                <label className="text-xs font-bold text-slate-700 shrink-0">
+                  Select Sheet Tab:
+                </label>
+                <select
+                  value={sheetName}
+                  onChange={(e) => handleFetchColumns(e.target.value)}
+                  disabled={isFetchingColumns}
+                  className="p-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 text-slate-900 font-semibold"
+                >
+                  {availableSheets.map((tab) => (
+                    <option key={tab} value={tab}>
+                      {tab}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {availableColumns.length > 0 && (
               <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center gap-2 text-xs text-emerald-800 font-sans">
@@ -294,7 +392,7 @@ export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: Campai
               <h3 className="text-sm font-bold text-slate-800">Dynamic Column Mapping</h3>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               {/* Full Name Column */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -336,10 +434,30 @@ export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: Campai
                 </select>
               </div>
 
+              {/* Company Column */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Company Column
+                </label>
+                <select
+                  value={columnCompany}
+                  onChange={(e) => setColumnCompany(e.target.value)}
+                  disabled={availableColumns.length === 0}
+                  className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 font-sans disabled:opacity-50 text-slate-900"
+                >
+                  <option value="">Select Column</option>
+                  {availableColumns.map((col) => (
+                    <option key={col} value={col}>
+                      {col}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {/* Customer Niche Column */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Customer Niche / Business Column *
+                  Niche / Industry Column *
                 </label>
                 <select
                   value={columnNiche}
@@ -415,17 +533,84 @@ export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: Campai
               </div>
             </div>
 
-            {/* Campaign Title */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Campaign Name</label>
-              <input
-                type="text"
-                required
-                value={campaignTitle}
-                onChange={(e) => setCampaignTitle(e.target.value)}
-                className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 text-slate-900"
-              />
+            {/* Campaign Title & Sender Name */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Campaign Name</label>
+                <input
+                  type="text"
+                  required
+                  value={campaignTitle}
+                  onChange={(e) => setCampaignTitle(e.target.value)}
+                  className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 text-slate-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Sender Display Name (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={senderName}
+                  onChange={(e) => setSenderName(e.target.value)}
+                  placeholder="e.g. Nadeem Anjum | Growth Team"
+                  className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 text-slate-900"
+                />
+              </div>
             </div>
+
+            {/* AI Personalization Toggle & Preview */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={useAiPersonalization}
+                  onChange={(e) => setUseAiPersonalization(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                />
+                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Use Gemini AI Personalization</span>
+                </span>
+                <span className="text-[11px] text-slate-500 hidden md:inline">
+                  (Uncheck to send your exact template with tags replaced)
+                </span>
+              </label>
+
+              <button
+                type="button"
+                disabled={isPreviewLoading || !sheetId || !columnEmail}
+                onClick={handlePreviewLead}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 shadow-sm transition-colors disabled:opacity-50"
+              >
+                {isPreviewLoading ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Eye className="w-3.5 h-3.5" />
+                )}
+                <span>{isPreviewLoading ? 'Generating Preview...' : 'Preview Lead #1'}</span>
+              </button>
+            </div>
+
+            {previewResult && (
+              <div className="bg-sky-50/70 border border-sky-200 rounded-2xl p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-sky-900">
+                    Live Preview (Row {previewResult.rowNumber}: {previewResult.email})
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-sky-200 text-sky-700">
+                    {previewResult.isAiGenerated ? 'Gemini AI Generated' : 'Exact Template'}
+                  </span>
+                </div>
+                <div className="font-semibold text-slate-900">
+                  Subject: <span className="font-normal">{previewResult.subject}</span>
+                </div>
+                <div className="bg-white border border-sky-100 rounded-xl p-3 text-slate-800 whitespace-pre-wrap leading-relaxed">
+                  {previewResult.body}
+                </div>
+              </div>
+            )}
 
             {/* Subject Line Input */}
             <div>
@@ -469,16 +654,16 @@ export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: Campai
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Batch Size to Send Today (Min 5, Max {remainingDailyQuota})
+                  Batch Size to Send Today (Min 1, Max {Math.max(1, remainingDailyQuota)})
                 </label>
                 <div className="flex items-center gap-3">
                   <input
                     type="range"
-                    min={5}
-                    max={Math.max(5, remainingDailyQuota)}
-                    value={batchSize}
+                    min={1}
+                    max={Math.max(1, remainingDailyQuota)}
+                    value={Math.min(batchSize, Math.max(1, remainingDailyQuota))}
                     onChange={(e) => setBatchSize(Number(e.target.value))}
-                    disabled={remainingDailyQuota < 5}
+                    disabled={remainingDailyQuota < 1}
                     className="w-full accent-sky-600 cursor-pointer"
                   />
                   <span className="font-mono font-black text-lg text-sky-600 bg-sky-50 border border-sky-200 px-3 py-1 rounded-xl">

@@ -7,11 +7,11 @@ import {
   Smartphone, 
   Building2, 
   CreditCard, 
-  HelpCircle,
-  LogOut 
+  HelpCircle
 } from 'lucide-react';
 import Link from 'next/link';
 import { PaymentRequest, Profile } from '@/types/database';
+import { SignOutButton } from '@/components/SignOutButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -113,7 +113,9 @@ export default async function OnboardingStatusPage() {
               </div>
               <div className="flex justify-between py-1 border-b border-slate-200/60">
                 <span className="text-slate-500">Amount:</span>
-                <span className="font-semibold text-slate-800">PKR {Number(latestPayment.amount).toLocaleString()}</span>
+                <span className="font-semibold text-slate-800">
+                  PKR {Number((latestPayment as any).amount_paid ?? latestPayment.amount ?? 3000).toLocaleString()}
+                </span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-slate-500">Submitted At:</span>
@@ -165,12 +167,12 @@ export default async function OnboardingStatusPage() {
                 </div>
                 <span className="text-[11px] text-slate-400">Title: Nadeem Anjum</span>
               </div>
-              <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between">
+              <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-blue-600" />
-                  <span><strong>Meezan Bank:</strong> 01020304050607</span>
+                  <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span><strong>Faysal Bank (RAAST):</strong> PK33FAYS3810525000001140</span>
                 </div>
-                <span className="text-[11px] text-slate-400">Title: Nadeem Anjum (IBAN: PK64MEZN0001020304050607)</span>
+                <span className="text-[11px] text-slate-400">Title: Nadeem Anjum</span>
               </div>
             </div>
           </div>
@@ -192,9 +194,10 @@ export default async function OnboardingStatusPage() {
             <div className="flex items-center gap-1 text-slate-500">
               <HelpCircle className="w-4 h-4" /> Need urgent assistance? WhatsApp +923077978277
             </div>
-            <Link href="/login" className="text-slate-600 hover:text-slate-900 font-medium flex items-center gap-1">
-              <LogOut className="w-3.5 h-3.5" /> Sign Out
-            </Link>
+            <SignOutButton
+              showLabel
+              className="text-slate-600 hover:text-slate-900 font-medium inline-flex items-center gap-1"
+            />
           </div>
         </div>
       </div>

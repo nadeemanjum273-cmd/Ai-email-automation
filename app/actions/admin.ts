@@ -163,12 +163,16 @@ export async function approveUserPayment(
       .maybeSingle();
 
     if (existingSub) {
+      const todayStr = now.toISOString().split('T')[0];
       const { error: subError } = await adminSupabase
         .from('subscriptions')
         .update({
           plan_name: 'Starter Monthly 3000',
           daily_limit: 50,
           monthly_limit: 1500,
+          daily_sent: 0,
+          monthly_sent: 0,
+          last_reset_date: todayStr,
           expires_at: expiresAt.toISOString(),
         } as any)
         .eq('user_id', userId);

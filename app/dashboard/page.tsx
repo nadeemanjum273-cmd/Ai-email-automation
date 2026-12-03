@@ -8,14 +8,15 @@ import {
   ShieldCheck, 
   Zap, 
   AlertTriangle,
-  LogOut,
   AlertCircle
 } from 'lucide-react';
 import Link from 'next/link';
 import { GoogleConnection, Profile, Subscription } from '@/types/database';
 import { validateUserQuota } from '@/lib/quota';
 import { GoogleConnectionWidget } from '@/components/GoogleConnectionWidget';
+import { SheetGuideCard } from '@/components/SheetGuideCard';
 import { CampaignSetup } from '@/components/CampaignSetup';
+import { SignOutButton } from '@/components/SignOutButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -160,15 +161,7 @@ export default async function DashboardPage({ searchParams }: DashboardProps) {
             <div className="text-[11px] text-slate-400 font-mono">{profile.email}</div>
           </div>
 
-          <form action="/login" method="GET">
-            <button
-              type="submit"
-              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
-              title="Sign Out"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </form>
+          <SignOutButton />
         </div>
       </header>
 
@@ -305,7 +298,10 @@ export default async function DashboardPage({ searchParams }: DashboardProps) {
           />
         </div>
 
-        {/* 2. Campaign & Sheet Setup Component */}
+        {/* 2. Client Sheet Generator Prompt & Usage Guide */}
+        <SheetGuideCard />
+
+        {/* 3. Campaign & Sheet Setup Component */}
         <CampaignSetup
           isGoogleConnected={isGoogleConnected}
           remainingDailyQuota={remainingDaily}

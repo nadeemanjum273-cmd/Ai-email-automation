@@ -24,6 +24,8 @@ export interface CampaignPayload {
   subjectTemplate: string;
   bodyTemplate: string;
   batchSize: number;
+  useAi?: boolean;
+  fromName?: string;
 }
 
 interface CampaignRunnerModalProps {
@@ -108,118 +110,146 @@ export function CampaignRunnerModal({
 
     async function runPipeline() {
       try {
-        const response = await fetch('/api/campaign/start', {
+        addLog(
+          `Reading Google Sheet "${campaignPayload.sheetName}" and finding pending leads (Batch target: ${campaignPayload.batchSize})...`,
+          'info'
+        );
+
+        const leadsResponse = await fetch('/api/campaign/leads', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(campaignPayload),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            spreadsheetId: campaignPayload.spreadsheetId,
+            sheetName: campaignPayload.sheetName,
+            columnMapping: campaignPayload.columnMapping,
+            batchSize: campaignPayload.batchSize,
+          }),
           signal: controller.signal,
         });
 
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-          throw new Error(errorData.error || `Server responded with status ${response.status}`);
+        const leadsData = await leadsResponse.json().catch(() => ({}));
+        if (!leadsResponse.ok) {
+          throw new Error(leadsData.error || `Server responded with status ${leadsResponse.status}`);
         }
 
-        if (!response.body) {
-          throw new Error('ReadableStream not supported by server response.');
+        const leads = leadsData.leads || [];
+        if (leads.length === 0) {
+          addLog(
+            'No pending leads found in the selected sheet. All rows are already marked as Sent or missing emails.',
+            'success'
+          );
+          setStatus('completed');
+          return;
         }
 
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
+        setTotalLeads(leads.length);
+        addLog(
+          `Found ${leads.length} pending lead(s) (${leadsData.totalPendingInSheet ?? leads.length} total pending in sheet). Starting cold email sequence...`,
+          'info'
+        );
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
+        let localSent = 0;
+        let localFailed = 0;
 
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n\n');
-          buffer = lines.pop() || '';
+        for (let idx = 0; idx < leads.length; idx++) {
+          if (controller.signal.aborted) {
+            setStatus('aborted');
+            break;
+          }
 
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith('data: ')) continue;
+          const item = leads[idx];
+          const prospectName = item.lead?.name || 'Prospect';
+          const prospectCompany = item.lead?.company || item.lead?.niche || 'Target Business';
+          const recipientEmail = item.lead?.email || '';
 
-            const jsonStr = trimmed.slice(6);
-            try {
-              const event = JSON.parse(jsonStr);
+          setStatus('running');
+          setCurrentLeadIdx(idx + 1);
+          setCurrentRecipient(recipientEmail);
+          setCurrentCompany(prospectCompany);
 
-              switch (event.type) {
-                case 'status':
-                  addLog(event.message, 'info');
-                  break;
+          addLog(
+            `Row ${item.rowNumber}: ${campaignPayload.useAi === false ? 'Formatting' : 'AI Personalizing'} & sending via Gmail to ${recipientEmail} (${prospectCompany} / ${prospectName})...`,
+            'info'
+          );
 
-                case 'init':
-                  setTotalLeads(event.batchCount || 0);
-                  addLog(event.message, 'info');
-                  break;
+          const sendResponse = await fetch('/api/campaign/send-one', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              spreadsheetId: campaignPayload.spreadsheetId,
+              sheetName: campaignPayload.sheetName,
+              rowNumber: item.rowNumber,
+              statusColIndex: item.statusColIndex,
+              lead: item.lead,
+              subjectTemplate: campaignPayload.subjectTemplate,
+              bodyTemplate: campaignPayload.bodyTemplate,
+              useAi: campaignPayload.useAi !== false,
+              fromName: campaignPayload.fromName,
+            }),
+            signal: controller.signal,
+          });
 
-                case 'step':
-                  setCurrentLeadIdx(event.current);
-                  setCurrentRecipient(event.email);
-                  setCurrentCompany(event.company);
+          const sendResult = await sendResponse.json().catch(() => ({}));
 
-                  if (event.step === 'personalizing') {
-                    addLog(event.message, 'info');
-                  } else if (event.step === 'sending') {
-                    addLog(
-                      `${event.message}${event.isAiGenerated ? ' (AI Personalization applied)' : ''}`,
-                      'info'
-                    );
-                  } else if (event.step === 'sheet_sync') {
-                    addLog(event.message, 'info');
-                  }
-                  break;
+          if (!sendResponse.ok) {
+            throw new Error(sendResult.error || `Send failed with status ${sendResponse.status}`);
+          }
 
-                case 'lead_completed':
-                  setSentCount((prev) => prev + 1);
-                  addLog(event.message, 'success');
-                  break;
+          if (sendResult.success) {
+            localSent++;
+            setSentCount((prev) => prev + 1);
+            const aiTag = sendResult.isAiGenerated ? ' (AI Personalized)' : ' (Template)';
+            if (sendResult.sheetUpdated === false) {
+              addLog(
+                `Row ${item.rowNumber}: Email sent${aiTag}, but could not update Google Sheet (${sendResult.sheetError || 'check Editor permission'}).`,
+                'warning'
+              );
+            } else {
+              addLog(
+                `Row ${item.rowNumber}: Email sent${aiTag} and Google Sheet updated to 'Sent'!`,
+                'success'
+              );
+            }
+          } else {
+            localFailed++;
+            setFailedCount((prev) => prev + 1);
+            addLog(
+              `Row ${item.rowNumber}: Failed to send to ${recipientEmail} (${sendResult.error || 'Unknown error'})`,
+              'error'
+            );
+          }
 
-                case 'lead_failed':
-                  setFailedCount((prev) => prev + 1);
-                  addLog(event.message, 'error');
-                  break;
+          const isLastLead = idx === leads.length - 1;
+          if (!isLastLead && !controller.signal.aborted) {
+            const delaySeconds = Math.floor(Math.random() * (90 - 45 + 1)) + 45;
+            setStatus('delaying');
+            setRemainingSeconds(delaySeconds);
+            setTotalDelaySeconds(delaySeconds);
+            addLog(
+              `Row ${item.rowNumber}: Waiting ${delaySeconds} seconds (Anti-Spam Delay) before Row ${leads[idx + 1].rowNumber}...`,
+              'delay'
+            );
 
-                case 'delay_start':
-                  setStatus('delaying');
-                  setRemainingSeconds(event.delaySeconds);
-                  setTotalDelaySeconds(event.delaySeconds);
-                  addLog(event.message, 'delay');
-                  break;
+            for (let sec = delaySeconds; sec > 0; sec--) {
+              if (controller.signal.aborted) break;
+              setRemainingSeconds(sec);
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+            }
 
-                case 'delay_tick':
-                  setRemainingSeconds(event.secondsRemaining);
-                  if (event.totalDelay) setTotalDelaySeconds(event.totalDelay);
-                  break;
-
-                case 'delay_end':
-                  setStatus('running');
-                  setRemainingSeconds(0);
-                  addLog(event.message, 'info');
-                  break;
-
-                case 'aborted':
-                  setStatus('aborted');
-                  addLog(event.message, 'warning');
-                  break;
-
-                case 'complete':
-                  setStatus('completed');
-                  addLog(event.message, 'success');
-                  break;
-
-                case 'error':
-                  setStatus('error');
-                  addLog(`Error: ${event.message}`, 'error');
-                  break;
-              }
-            } catch (parseErr) {
-              console.warn('Failed to parse SSE event:', jsonStr, parseErr);
+            if (!controller.signal.aborted) {
+              setStatus('running');
+              setRemainingSeconds(0);
+              addLog('Anti-spam interval finished. Proceeding to next lead...', 'info');
             }
           }
+        }
+
+        if (!controller.signal.aborted) {
+          setStatus('completed');
+          addLog(
+            `Campaign batch completed! ${localSent} email(s) successfully delivered, ${localFailed} failed.`,
+            'success'
+          );
         }
       } catch (err: unknown) {
         if (controller.signal.aborted) {

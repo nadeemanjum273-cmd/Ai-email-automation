@@ -20,12 +20,35 @@ export async function validateUserQuota(userId: string): Promise<QuotaValidation
     const adminSupabase = createAdminClient();
     const todayStr = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
 
-    // 1. Fetch current subscription
-    const { data: sub, error } = await adminSupabase
-      .from('subscriptions')
-      .select('*')
-      .eq('user_id', userId)
-      .maybeSingle();
+    // 1. Fetch current profile status & subscription
+    const [{ data: profile }, { data: sub, error }] = await Promise.all([
+      adminSupabase
+        .from('profiles')
+        .select('status')
+        .eq('id', userId)
+        .maybeSingle(),
+      adminSupabase
+        .from('subscriptions')
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle(),
+    ]);
+
+    if (profile && profile.status !== 'active') {
+      return {
+        canSend: false,
+        remainingDaily: 0,
+        remainingMonthly: 0,
+        dailyLimit: 50,
+        monthlyLimit: 1500,
+        dailySent: 0,
+        monthlySent: 0,
+        error:
+          profile.status === 'suspended'
+            ? 'Your account has been suspended.'
+            : 'Your account is pending activation.',
+      };
+    }
 
     if (error || !sub) {
       return {
@@ -40,14 +63,14 @@ export async function validateUserQuota(userId: string): Promise<QuotaValidation
       };
     }
 
-    // 2. Check subscription active status
+    // 2. Check subscription active status (only if status column exists in schema)
     const subAny = sub as any;
     const dailyLimit = subAny.daily_limit ?? subAny.daily_email_limit ?? 50;
     const monthlyLimit = subAny.monthly_limit ?? subAny.monthly_email_limit ?? 1500;
     let dailySent = subAny.daily_sent ?? subAny.daily_emails_sent ?? 0;
     const monthlySent = subAny.monthly_sent ?? subAny.monthly_emails_sent ?? 0;
 
-    if (sub.status !== 'active') {
+    if ('status' in subAny && subAny.status && subAny.status !== 'active') {
       return {
         canSend: false,
         remainingDaily: 0,
@@ -62,10 +85,12 @@ export async function validateUserQuota(userId: string): Promise<QuotaValidation
 
     // 3. Check expiration date
     if (sub.expires_at && new Date(sub.expires_at) < new Date()) {
-      await adminSupabase
-        .from('subscriptions')
-        .update({ status: 'expired' } as any)
-        .eq('id', sub.id);
+      if ('status' in subAny) {
+        await adminSupabase
+          .from('subscriptions')
+          .update({ status: 'expired' } as any)
+          .eq('id', sub.id);
+      }
 
       return {
         canSend: false,
@@ -84,13 +109,13 @@ export async function validateUserQuota(userId: string): Promise<QuotaValidation
 
     if (!lastResetDate || lastResetDate < todayStr) {
       dailySent = 0;
+      const resetPayload: Record<string, unknown> = { last_reset_date: todayStr };
+      if ('daily_sent' in subAny) resetPayload.daily_sent = 0;
+      if ('daily_emails_sent' in subAny) resetPayload.daily_emails_sent = 0;
+
       await adminSupabase
         .from('subscriptions')
-        .update({
-          daily_sent: 0,
-          daily_emails_sent: 0,
-          last_reset_date: todayStr,
-        } as any)
+        .update(resetPayload as any)
         .eq('id', sub.id);
     }
 

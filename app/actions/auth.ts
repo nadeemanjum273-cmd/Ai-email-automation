@@ -155,6 +155,12 @@ export async function submitAccessRequest(
           .maybeSingle();
 
         if (existingProfile) {
+          if (existingProfile.status === 'suspended') {
+            return {
+              success: false,
+              error: 'This account has been suspended. Please contact administrator support (+923077978277).',
+            };
+          }
           if (existingProfile.status === 'active') {
             return {
               success: false,

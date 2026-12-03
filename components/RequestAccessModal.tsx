@@ -64,15 +64,37 @@ export function RequestAccessModal({ isOpen, onClose }: RequestAccessModalProps)
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('File size must be under 5MB.');
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('File size must be under 10MB.');
       return;
     }
 
     setScreenshotFileName(file.name);
     const reader = new FileReader();
     reader.onload = (event) => {
-      setScreenshotPreview(event.target?.result as string);
+      const dataUrl = event.target?.result as string;
+      const img = new Image();
+      img.onload = () => {
+        const maxWidth = 1400;
+        let width = img.width;
+        let height = img.height;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          setScreenshotPreview(canvas.toDataURL('image/jpeg', 0.8));
+        } else {
+          setScreenshotPreview(dataUrl);
+        }
+      };
+      img.onerror = () => setScreenshotPreview(dataUrl);
+      img.src = dataUrl;
     };
     reader.readAsDataURL(file);
   };

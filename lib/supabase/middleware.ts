@@ -82,8 +82,8 @@ export async function updateSession(request: NextRequest) {
       .returns<Pick<Profile, 'role' | 'status'>[]>()
       .maybeSingle();
 
-    // Redirect 'pending' or 'suspended' users away from /dashboard
-    if (profile && (profile.status === 'pending' || profile.status === 'suspended')) {
+    // Redirect 'pending' users away from /dashboard to onboarding status
+    if (profile && profile.status === 'pending') {
       const url = request.nextUrl.clone();
       url.pathname = '/onboarding/status';
       return NextResponse.redirect(url);
