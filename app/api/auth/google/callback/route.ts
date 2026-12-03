@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
       token_expires_at: tokens.expiry_date
         ? new Date(tokens.expiry_date).toISOString()
         : null,
-      scopes: tokens.scope || null,
+      scopes: grantedScopes.length > 0 ? grantedScopes : null,
       is_connected: true,
     };
 
