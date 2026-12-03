@@ -51,6 +51,19 @@ export async function GET(request: NextRequest) {
       throw new Error('Google did not return an access token.');
     }
 
+    // Verify both Gmail Send and Google Sheets permissions were granted
+    const grantedScopes = (tokens.scope || '').split(/\s+/).filter(Boolean);
+    const hasSheetsScope = grantedScopes.includes('https://www.googleapis.com/auth/spreadsheets');
+    const hasGmailScope = grantedScopes.includes('https://www.googleapis.com/auth/gmail.send');
+
+    if (grantedScopes.length > 0 && (!hasSheetsScope || !hasGmailScope)) {
+      dashboardUrl.searchParams.set(
+        'error',
+        'Missing required permissions! Please click "Connect Google Account" again and check ALL permission boxes (Gmail & Google Sheets) on Google\'s consent screen.'
+      );
+      return NextResponse.redirect(dashboardUrl);
+    }
+
     // 3. Extract connected Google email
     let googleEmail = '';
 
@@ -96,6 +109,7 @@ export async function GET(request: NextRequest) {
       token_expires_at: tokens.expiry_date
         ? new Date(tokens.expiry_date).toISOString()
         : null,
+      scopes: tokens.scope || null,
       is_connected: true,
     };
 

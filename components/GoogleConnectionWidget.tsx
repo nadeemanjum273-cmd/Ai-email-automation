@@ -27,7 +27,7 @@ export function GoogleConnectionWidget({ isConnected, connectedEmail }: GoogleCo
       const res = await disconnectGoogle();
       if (res.success) {
         toast.success('Google account disconnected successfully.', { id: toastId });
-        router.refresh();
+        window.location.href = '/dashboard';
       } else {
         toast.error(res.error || 'Failed to disconnect account', { id: toastId });
       }
@@ -89,21 +89,31 @@ export function GoogleConnectionWidget({ isConnected, connectedEmail }: GoogleCo
         {isConnected ? (
           <>
             <span className="text-[11px] text-emerald-600 font-semibold font-sans flex items-center gap-1">
-              <Check className="w-3.5 h-3.5" /> Gmail & Sheets Active
+              <Check className="w-3.5 h-3.5" /> Gmail & Sheets
             </span>
-            <button
-              type="button"
-              disabled={isDisconnecting}
-              onClick={handleDisconnect}
-              className="text-xs text-rose-600 hover:text-rose-700 font-semibold flex items-center gap-1 transition-colors disabled:opacity-50"
-            >
-              {isDisconnecting ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <LogOut className="w-3.5 h-3.5" />
-              )}
-              <span>Disconnect</span>
-            </button>
+            <div className="flex items-center gap-3">
+              <a
+                href="/api/auth/google"
+                className="text-xs text-sky-600 hover:text-sky-700 font-semibold flex items-center gap-1 transition-colors"
+                title="Re-authorize Gmail & Google Sheets permissions"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Reconnect</span>
+              </a>
+              <button
+                type="button"
+                disabled={isDisconnecting}
+                onClick={handleDisconnect}
+                className="text-xs text-rose-600 hover:text-rose-700 font-semibold flex items-center gap-1 transition-colors disabled:opacity-50"
+              >
+                {isDisconnecting ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <LogOut className="w-3.5 h-3.5" />
+                )}
+                <span>Disconnect</span>
+              </button>
+            </div>
           </>
         ) : (
           <a

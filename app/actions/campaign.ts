@@ -96,6 +96,9 @@ export async function fetchSheetColumns(
     if (err instanceof Error) {
       if (err.message.includes('Google account is not connected')) {
         errorMsg = 'Your Google account is not connected. Please connect your Google account above.';
+      } else if (err.message.toLowerCase().includes('insufficient authentication scopes')) {
+        errorMsg =
+          'Google Sheets permission is missing. Please click "Reconnect" in the Google Integration card above and check ALL permission boxes (Gmail & Google Sheets).';
       } else if (err.message.includes('The caller does not have permission') || err.message.includes('403')) {
         errorMsg = 'Permission denied for this Google Sheet. Ensure the sheet is shared with your connected Google account.';
       } else if (err.message.includes('Requested entity was not found') || err.message.includes('404')) {
@@ -218,14 +221,14 @@ export async function disconnectGoogle(): Promise<{ success: boolean; error?: st
     if (!user) return { success: false, error: 'Unauthorized' };
 
     const adminSupabase = createAdminClient();
-    await adminSupabase
+    const { error: deleteError } = await adminSupabase
       .from('google_connections')
-      .update({
-        is_connected: false,
-        access_token: '',
-        refresh_token: null,
-      } as any)
+      .delete()
       .eq('user_id', user.id);
+
+    if (deleteError) {
+      return { success: false, error: deleteError.message };
+    }
 
     revalidatePath('/dashboard');
     return { success: true };
