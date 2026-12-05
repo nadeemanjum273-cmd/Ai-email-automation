@@ -69,8 +69,78 @@ export function replacePlaceholders(template: string, lead: LeadData): string {
 }
 
 /**
+ * Extracts closing sign-off lines (e.g. "Best regards,\nJunaid Zia") from the template, if present.
+ */
+function extractSignoffBlock(templateBody: string): string | null {
+  const lines = templateBody.trim().split(/\r?\n/);
+  const signoffPattern = /^(best\s+regards|warm\s+regards|kind\s+regards|regards|sincerely|thanks|thank\s+you|best|cheers)[,!]?$/i;
+
+  for (let i = Math.max(0, lines.length - 6); i < lines.length; i++) {
+    if (signoffPattern.test(lines[i].trim())) {
+      const block = lines.slice(i).join('\n').trim();
+      return block || null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Ensures any URLs and closing signature from the original template are preserved
+ * even if the AI model omits them during personalization.
+ */
+function ensureLinksAndSignoff(aiBody: string, originalBody: string): string {
+  let result = aiBody.trim();
+
+  // 1. Ensure every URL from the original template appears verbatim
+  const urlMatches = originalBody.match(/https?:\/\/[^\s<>"')\]]+/gi) || [];
+  const missingUrls = urlMatches.filter((url) => !result.includes(url));
+
+  // 2. Ensure the exact closing sign-off (e.g., "Best regards,\nJunaid Zia") is preserved
+  const signoffBlock = extractSignoffBlock(originalBody);
+  let hasSignoff = false;
+  if (signoffBlock) {
+    const signoffLines = signoffBlock
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const tailText = result.split(/\r?\n/).slice(-5).join('\n').toLowerCase();
+    // Require all non-empty sign-off lines (including sender name) to be present near the end
+    hasSignoff = signoffLines.every((line) => tailText.includes(line.toLowerCase()));
+  }
+
+  if (missingUrls.length > 0) {
+    const urlsText = missingUrls.join('\n');
+    if (signoffBlock && hasSignoff) {
+      // Insert missing URLs right before the existing sign-off
+      const firstSignoffLine = signoffBlock.split(/\r?\n/)[0].trim();
+      const idx = result.toLowerCase().lastIndexOf(firstSignoffLine.toLowerCase());
+      if (idx > 0) {
+        result = `${result.slice(0, idx).trim()}\n\n${urlsText}\n\n${result.slice(idx).trim()}`;
+      } else {
+        result = `${result}\n\n${urlsText}`;
+      }
+    } else {
+      result = `${result}\n\n${urlsText}`;
+    }
+  }
+
+  if (signoffBlock && !hasSignoff) {
+    // Remove a trailing partial sign-off line (e.g. "Best regards," without the name) before appending full block
+    const lines = result.split(/\r?\n/);
+    const lastLine = lines[lines.length - 1]?.trim() || '';
+    if (/^(best\s+regards|warm\s+regards|kind\s+regards|regards|sincerely|thanks|best|cheers)[,!]?$/i.test(lastLine)) {
+      lines.pop();
+      result = lines.join('\n').trim();
+    }
+    result = `${result}\n\n${signoffBlock}`;
+  }
+
+  return result;
+}
+
+/**
  * Generates a hyper-personalized cold outreach email tailored to the prospect's
- * business niche and details using Google Gemini (gemini-1.5-flash).
+ * business niche and details using Google Gemini.
  *
  * If the API key is not configured or an error occurs during AI generation,
  * it falls back cleanly to the raw template with replaced placeholders.
@@ -110,11 +180,11 @@ ${fallbackBody}
 """
 
 Instructions:
-Write a personalized 3 to 4 sentence cold email tailored specifically to this prospect's niche and company.
-Preserve the core value proposition of the template.
-Avoid buzzwords, corporate fluff, or robotic greetings.
-Finish with a low-friction question asking for a quick 5-minute chat.
-Do not include a Subject line or placeholders like [Your Name].`;
+1. Personalize the email naturally for this prospect's name, company, and niche while preserving the sender's core offer and tone.
+2. MANDATORY: Keep ALL URLs/links from the original template verbatim (do not remove, shorten, or modify any link).
+3. MANDATORY: Keep the sender's name, introduction, and exact closing sign-off/signature (e.g., "Best regards," and sender name) at the bottom of the email.
+4. Include a low-friction call-to-action question before the sign-off.
+5. Avoid buzzwords, corporate fluff, or placeholders like [Your Name]. Do not include a Subject line.`;
 
     const candidateModels = [
       'gemini-3.5-flash-lite',
@@ -132,14 +202,14 @@ Do not include a Subject line or placeholders like [Your Name].`;
           contents: prompt,
           config: {
             systemInstruction:
-              'You are an expert B2B cold email copywriter. Write a concise, 3 to 4 sentence cold email tailored specifically to the prospect\'s business niche and details. Do not sound robotic or salesy. End with a low-friction question.',
-            temperature: 0.7,
+              'You are an expert B2B cold email copywriter. Personalize the user template for the prospect while strictly preserving all URLs/links, sender details, and the closing sign-off signature at the end. Never output a Subject line.',
+            temperature: 0.6,
           },
         });
 
         const text = response.text?.trim();
         if (text && text.length > 20) {
-          aiGeneratedBody = text;
+          aiGeneratedBody = ensureLinksAndSignoff(text, fallbackBody);
           break;
         }
       } catch (modelErr) {
