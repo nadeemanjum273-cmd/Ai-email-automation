@@ -153,7 +153,7 @@ export function RequestAccessModal({ isOpen, onClose }: RequestAccessModalProps)
         email,
         password,
         paymentMethod,
-        senderNumber: phone || '0301-7642273',
+        senderNumber: phone || 'N/A',
         transactionId: generatedTid,
         screenshotBase64: screenshotPreview || undefined,
         screenshotFileName,
@@ -236,7 +236,7 @@ export function RequestAccessModal({ isOpen, onClose }: RequestAccessModalProps)
               <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 text-xs text-sky-900 flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
-                  Enter your contact details so our admin team can verify your payment receipt screenshot and activate your account immediately. Contact: <strong>+923077978277</strong>.
+                  Enter your contact details so our admin team can verify your payment receipt screenshot and activate your account immediately.
                 </p>
               </div>
 
@@ -249,7 +249,7 @@ export function RequestAccessModal({ isOpen, onClose }: RequestAccessModalProps)
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Nadeem Anjum (Growth Leads)"
+                    placeholder="e.g. Acme Agency (Growth Leads)"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="w-full pl-9 pr-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white text-slate-900"
@@ -266,7 +266,7 @@ export function RequestAccessModal({ isOpen, onClose }: RequestAccessModalProps)
                   <input
                     type="tel"
                     required
-                    placeholder="03017642273"
+                    placeholder="03XX-XXXXXXX"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     className="w-full pl-9 pr-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white text-slate-900 font-mono"
@@ -341,23 +341,23 @@ export function RequestAccessModal({ isOpen, onClose }: RequestAccessModalProps)
 
               {/* Payment Accounts Cards */}
               <div className="space-y-3">
-                {/* JazzCash */}
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3.5 flex items-center justify-between">
+                {/* JazzCash (Primary) */}
+                <div className="bg-amber-50/80 border-2 border-amber-300 rounded-xl p-3.5 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="h-10 w-10 rounded-lg bg-amber-500 text-white flex items-center justify-center font-bold">
                       <Smartphone className="w-5 h-5" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-amber-900">JazzCash</div>
+                      <div className="text-xs font-bold text-amber-900">JazzCash — Jubaid Zia (03042280450)</div>
                       <div className="font-mono text-sm font-bold text-slate-900 mt-0.5">
-                        0301-7642273
+                        03042280450
                       </div>
-                      <div className="text-[11px] text-slate-600">Account Title: Nadeem Anjum</div>
+                      <div className="text-[11px] text-slate-600">Account Title: Jubaid Zia • Primary Method</div>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => copyToClipboard('03017642273', 'JazzCash Number')}
+                    onClick={() => copyToClipboard('03042280450', 'JazzCash Number')}
                     className="p-2 text-xs font-semibold bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg transition-colors flex items-center gap-1 font-sans"
                   >
                     {copiedKey === 'JazzCash Number' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
@@ -373,44 +373,28 @@ export function RequestAccessModal({ isOpen, onClose }: RequestAccessModalProps)
                     </div>
                     <div>
                       <div className="text-xs font-bold text-emerald-900">Easypaisa</div>
-                      <div className="font-mono text-sm font-bold text-slate-900 mt-0.5">
-                        0301-7642273
+                      <div className="text-xs font-semibold text-slate-700 mt-0.5">
+                        Account details available on request
                       </div>
-                      <div className="text-[11px] text-slate-600">Account Title: Nadeem Anjum</div>
+                      <div className="text-[11px] text-slate-500">Select Easypaisa in next step if paid via Easypaisa</div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard('03017642273', 'Easypaisa Number')}
-                    className="p-2 text-xs font-semibold bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg transition-colors flex items-center gap-1 font-sans"
-                  >
-                    {copiedKey === 'Easypaisa Number' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedKey === 'Easypaisa Number' ? 'Copied' : 'Copy'}</span>
-                  </button>
                 </div>
 
-                {/* Bank Transfer (Faysal Bank) */}
+                {/* Bank Transfer */}
                 <div className="bg-blue-50/60 border border-blue-200 rounded-xl p-3.5 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="h-10 w-10 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold">
                       <Building2 className="w-5 h-5" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-blue-900">Faysal Bank (RAAST / IBAN)</div>
-                      <div className="font-mono text-xs font-bold text-slate-900 mt-0.5">
-                        PK33FAYS3810525000001140
+                      <div className="text-xs font-bold text-blue-900">Bank Transfer (IBAN / RAAST)</div>
+                      <div className="text-xs font-semibold text-slate-700 mt-0.5">
+                        Account details available on request
                       </div>
-                      <div className="text-[11px] text-slate-600">Account Title: Nadeem Anjum</div>
+                      <div className="text-[11px] text-slate-500">Select Bank Transfer in next step if paid via Bank</div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard('PK33FAYS3810525000001140', 'Faysal Bank IBAN')}
-                    className="p-2 text-xs font-semibold bg-white hover:bg-blue-100 text-blue-800 border border-blue-300 rounded-lg transition-colors flex items-center gap-1 font-sans"
-                  >
-                    {copiedKey === 'Faysal Bank IBAN' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedKey === 'Faysal Bank IBAN' ? 'Copied' : 'Copy'}</span>
-                  </button>
                 </div>
               </div>
 

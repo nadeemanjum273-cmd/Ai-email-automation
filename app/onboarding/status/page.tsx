@@ -153,26 +153,26 @@ export default async function OnboardingStatusPage() {
               <CreditCard className="w-4 h-4 text-sky-600" /> Payment Accounts Reference
             </h4>
             <div className="space-y-2 text-xs text-slate-600">
-              <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between">
+              <div className="p-2.5 bg-amber-50/70 rounded-lg border border-amber-200 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Smartphone className="w-4 h-4 text-amber-600" />
-                  <span><strong>JazzCash:</strong> 0301-7642273</span>
+                  <span><strong>JazzCash — Jubaid Zia (03042280450)</strong></span>
                 </div>
-                <span className="text-[11px] text-slate-400">Title: Nadeem Anjum</span>
+                <span className="text-[11px] text-amber-800 font-semibold">Primary</span>
               </div>
               <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Smartphone className="w-4 h-4 text-emerald-600" />
-                  <span><strong>Easypaisa:</strong> 0301-7642273</span>
+                  <span><strong>Easypaisa:</strong> Available on request</span>
                 </div>
-                <span className="text-[11px] text-slate-400">Title: Nadeem Anjum</span>
+                <span className="text-[11px] text-slate-400">Contact admin</span>
               </div>
               <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span><strong>Faysal Bank (RAAST):</strong> PK33FAYS3810525000001140</span>
+                  <span><strong>Bank Transfer:</strong> Available on request</span>
                 </div>
-                <span className="text-[11px] text-slate-400">Title: Nadeem Anjum</span>
+                <span className="text-[11px] text-slate-400">Contact admin</span>
               </div>
             </div>
           </div>
@@ -192,7 +192,7 @@ export default async function OnboardingStatusPage() {
           {/* Help & Logout */}
           <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
             <div className="flex items-center gap-1 text-slate-500">
-              <HelpCircle className="w-4 h-4" /> Need urgent assistance? WhatsApp +923077978277
+              <HelpCircle className="w-4 h-4" /> Need urgent assistance? Contact Administrator Support
             </div>
             <SignOutButton
               showLabel

@@ -52,7 +52,7 @@ git push origin main
 
 ### Option A: 1-Click Vercel Dashboard Import
 1. Visit [Vercel](https://vercel.com) and click **"Add New..."** > **"Project"**.
-2. Select your repository: `nadeemanjum273-cmd/Ai-email-automation`.
+2. Select your repository: `<your-github-username>/Ai-email-automation`.
 3. Under **Environment Variables**, add the following production variables:
 
 | Variable Name | Description | Example / Production Value |

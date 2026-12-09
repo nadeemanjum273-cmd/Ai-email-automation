@@ -554,7 +554,7 @@ export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: Campai
                   type="text"
                   value={senderName}
                   onChange={(e) => setSenderName(e.target.value)}
-                  placeholder="e.g. Nadeem Anjum | Growth Team"
+                  placeholder="e.g. Growth Outreach Team"
                   className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 text-slate-900"
                 />
               </div>

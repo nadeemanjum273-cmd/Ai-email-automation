@@ -164,7 +164,7 @@ export default function HomePage() {
               </div>
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span><strong>Payment Methods:</strong> Pay easily via JazzCash, Easypaisa, or Bank Transfer</span>
+                <span><strong>Primary Payment:</strong> JazzCash — Jubaid Zia (03042280450), Easypaisa, or Bank Transfer</span>
               </div>
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -240,7 +240,7 @@ export default function HomePage() {
               Pricing & Access
             </button>
             <span className="text-slate-700">•</span>
-            <span className="text-slate-400">WhatsApp Support: +923077978277</span>
+            <span className="text-slate-400">Primary JazzCash: Jubaid Zia (03042280450)</span>
           </div>
         </footer>
       </main>

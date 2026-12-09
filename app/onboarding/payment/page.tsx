@@ -52,7 +52,7 @@ export default function SubmitPaymentProofPage() {
         user_id: user.id,
         amount_paid: 3000,
         payment_method: methodFormatted,
-        account_number_used: '03017642273',
+        account_number_used: 'N/A',
         transaction_id: generatedTid,
         proof_screenshot_url: screenshotUrl.trim(),
         status: 'pending',
@@ -95,28 +95,28 @@ export default function SubmitPaymentProofPage() {
             Transfer PKR 3,000 To Any Account Below:
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
+            <div className="bg-slate-800 p-3 rounded-xl border-2 border-amber-400/70">
               <div className="flex items-center gap-1.5 text-amber-400 font-bold">
-                <Smartphone className="w-3.5 h-3.5" /> JazzCash
+                <Smartphone className="w-3.5 h-3.5" /> JazzCash (Primary)
               </div>
-              <div className="font-mono text-sm font-semibold mt-1">0301-7642273</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Title: Nadeem Anjum</div>
+              <div className="font-mono text-sm font-semibold mt-1">03042280450</div>
+              <div className="text-[11px] text-slate-300 mt-0.5">Title: Jubaid Zia</div>
             </div>
 
             <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
               <div className="flex items-center gap-1.5 text-emerald-400 font-bold">
                 <Smartphone className="w-3.5 h-3.5" /> Easypaisa
               </div>
-              <div className="font-mono text-sm font-semibold mt-1">0301-7642273</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Title: Nadeem Anjum</div>
+              <div className="text-xs font-medium text-slate-300 mt-1">Available on request</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">Contact admin for details</div>
             </div>
 
             <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
               <div className="flex items-center gap-1.5 text-sky-400 font-bold">
-                <Building2 className="w-3.5 h-3.5" /> Faysal Bank (RAAST)
+                <Building2 className="w-3.5 h-3.5" /> Bank Transfer
               </div>
-              <div className="font-mono text-xs font-semibold mt-1">PK33FAYS3810525000001140</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Title: Nadeem Anjum</div>
+              <div className="text-xs font-medium text-slate-300 mt-1">Available on request</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">Contact admin for IBAN</div>
             </div>
           </div>
         </div>
@@ -183,7 +183,7 @@ export default function SubmitPaymentProofPage() {
           </button>
 
           <div className="text-center text-xs text-slate-500 pt-2 flex items-center justify-center gap-1">
-            <HelpCircle className="w-3.5 h-3.5" /> Questions? WhatsApp: <strong>+923077978277</strong>
+            <HelpCircle className="w-3.5 h-3.5" /> Questions? Contact Administrator Support
           </div>
         </form>
       </div>
