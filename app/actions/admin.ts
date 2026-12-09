@@ -84,6 +84,7 @@ export async function getPendingRequests(): Promise<{
       transaction_id: row.transaction_id,
       screenshot_url: row.proof_screenshot_url ?? row.screenshot_url ?? '',
       status: row.status,
+      request_type: row.request_type ?? (row.profiles?.status === 'active' ? 'renewal' : 'registration'),
       admin_notes: row.admin_notes,
       reviewed_by: row.reviewed_by,
       reviewed_at: row.reviewed_at,
@@ -118,15 +119,16 @@ export async function getPendingRequests(): Promise<{
  */
 export async function approveUserPayment(
   paymentId: string,
-  userId: string
+  userId: string,
+  isRenewal: boolean = false
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const adminUser = await verifyAdminAuth();
     const adminSupabase = createAdminClient();
 
     const now = new Date();
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 30); // 30 days subscription
+    const expiresAt = new Date(now);
+    expiresAt.setDate(expiresAt.getDate() + 30); // Default 30 days from today
 
     // 1. Update payment request status
     const { error: paymentError } = await adminSupabase
@@ -158,12 +160,18 @@ export async function approveUserPayment(
     // 3. Upsert client subscription with standard quotas (PKR 3,000/mo, 50 daily, 1500 monthly)
     const { data: existingSub } = await adminSupabase
       .from('subscriptions')
-      .select('id')
+      .select('id, expires_at')
       .eq('user_id', userId)
       .maybeSingle();
 
     if (existingSub) {
       const todayStr = now.toISOString().split('T')[0];
+      const baseDate =
+        isRenewal && existingSub.expires_at && new Date(existingSub.expires_at) > now
+          ? new Date(existingSub.expires_at)
+          : new Date(now);
+      baseDate.setDate(baseDate.getDate() + 30);
+
       const { error: subError } = await adminSupabase
         .from('subscriptions')
         .update({
@@ -173,7 +181,7 @@ export async function approveUserPayment(
           daily_sent: 0,
           monthly_sent: 0,
           last_reset_date: todayStr,
-          expires_at: expiresAt.toISOString(),
+          expires_at: baseDate.toISOString(),
         } as any)
         .eq('user_id', userId);
 

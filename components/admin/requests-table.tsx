@@ -56,21 +56,37 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
     setTimeout(() => setCopiedTid(null), 2000);
   };
 
-  const handleApprove = async (paymentId: string, userId: string, clientName: string) => {
-    if (!confirm(`Are you sure you want to approve payment for ${clientName}? This will activate their subscription (PKR 3,000/mo, 50 daily / 1500 monthly emails).`)) {
+  const handleApprove = async (
+    paymentId: string,
+    userId: string,
+    clientName: string,
+    isRenewal: boolean
+  ) => {
+    const confirmMsg = isRenewal
+      ? `Are you sure you want to approve renewal for ${clientName}? This will extend their subscription by 30 days and reset monthly sent emails to 0.`
+      : `Are you sure you want to approve payment for ${clientName}? This will activate their subscription (PKR 3,000/mo, 50 daily / 1500 monthly emails).`;
+
+    if (!confirm(confirmMsg)) {
       return;
     }
 
     setProcessingId(paymentId);
-    const toastId = toast.loading(`Approving payment for ${clientName}...`);
+    const toastId = toast.loading(
+      isRenewal ? `Approving renewal for ${clientName}...` : `Approving payment for ${clientName}...`
+    );
 
     try {
-      const res = await approveUserPayment(paymentId, userId);
+      const res = await approveUserPayment(paymentId, userId, isRenewal);
 
       if (res.success) {
-        toast.success(`Payment approved! ${clientName} is now active with 50 daily / 1,500 monthly email quota.`, {
-          id: toastId,
-        });
+        toast.success(
+          isRenewal
+            ? `Renewal approved! ${clientName}'s subscription was extended by 30 days and monthly quota reset to 0.`
+            : `Payment approved! ${clientName} is now active with 50 daily / 1,500 monthly email quota.`,
+          {
+            id: toastId,
+          }
+        );
         // Optimistically remove from pending list
         setRequests((prev) => prev.filter((r) => r.id !== paymentId));
       } else {
@@ -273,6 +289,7 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
                 filteredRequests.map((req) => {
                   const client = req.profiles;
                   const clientName = client?.full_name || 'Client';
+                  const isRenewal = req.request_type === 'renewal';
                   const isProcessing = processingId === req.id;
 
                   return (
@@ -283,13 +300,25 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
                       {/* Client Name */}
                       <td className="py-4 px-4 font-semibold text-slate-900">
                         <div className="flex items-center gap-2.5">
-                          <div className="h-8 w-8 rounded-full bg-sky-100 text-sky-700 font-bold flex items-center justify-center text-xs">
+                          <div className="h-8 w-8 rounded-full bg-sky-100 text-sky-700 font-bold flex items-center justify-center text-xs shrink-0">
                             {clientName.charAt(0).toUpperCase()}
                           </div>
                           <div>
-                            <div>{clientName}</div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span>{clientName}</span>
+                              {isRenewal ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                  <RefreshCw className="w-2.5 h-2.5" />
+                                  Renewal
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                  New Registration
+                                </span>
+                              )}
+                            </div>
                             <div className="text-[11px] font-normal text-slate-400">
-                              Registered:{' '}
+                              {isRenewal ? 'Submitted:' : 'Registered:'}{' '}
                               {new Date(req.created_at).toLocaleDateString(undefined, {
                                 month: 'short',
                                 day: 'numeric',
@@ -383,15 +412,19 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
                           <button
                             type="button"
                             disabled={isProcessing}
-                            onClick={() => handleApprove(req.id, req.user_id, clientName)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                            onClick={() => handleApprove(req.id, req.user_id, clientName, isRenewal)}
+                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+                              isRenewal
+                                ? 'bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800'
+                                : 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800'
+                            }`}
                           >
                             {isProcessing ? (
                               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                             ) : (
                               <CheckCircle className="w-3.5 h-3.5" />
                             )}
-                            Approve
+                            {isRenewal ? 'Approve Renewal' : 'Approve'}
                           </button>
 
                           <button

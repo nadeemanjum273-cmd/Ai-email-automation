@@ -17,6 +17,7 @@ import { GoogleConnectionWidget } from '@/components/GoogleConnectionWidget';
 import { SheetGuideCard } from '@/components/SheetGuideCard';
 import { CampaignSetup } from '@/components/CampaignSetup';
 import { SignOutButton } from '@/components/SignOutButton';
+import { RenewalSubscriptionButton } from '@/components/RenewalModal';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,6 +93,17 @@ export default async function DashboardPage({ searchParams }: DashboardProps) {
     .eq('user_id', user.id)
     .returns<GoogleConnection[]>()
     .maybeSingle();
+
+  // 5. Check if user has a pending renewal payment request
+  const { data: pendingPayment } = await adminSupabase
+    .from('payment_requests')
+    .select('id')
+    .eq('user_id', user.id)
+    .eq('status', 'pending')
+    .limit(1)
+    .maybeSingle();
+
+  const hasPendingRenewal = Boolean(pendingPayment);
 
   const isGoogleConnected = Boolean(googleConnection?.is_connected);
   const connectedGoogleEmail = googleConnection?.google_email || null;
@@ -288,6 +300,8 @@ export default async function DashboardPage({ searchParams }: DashboardProps) {
                 </span>
                 <span className="text-slate-400 text-[11px]">{monthlyPercentage}% used</span>
               </div>
+
+              <RenewalSubscriptionButton hasPendingRenewal={hasPendingRenewal} />
             </div>
           </div>
 

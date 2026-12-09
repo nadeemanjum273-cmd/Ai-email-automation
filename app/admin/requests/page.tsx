@@ -17,7 +17,7 @@ export default async function AdminRequestsPage() {
             Pending Payment Approvals
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Client registration and verification requests. Approving a client instantly unlocks their daily 50 / monthly 1,500 email quota.
+            New client registrations and subscription renewal requests. Approving activates or extends the plan by 30 days and resets monthly quota.
           </p>
         </div>
         <div className="flex items-center gap-2">

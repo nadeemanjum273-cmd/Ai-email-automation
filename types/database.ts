@@ -49,6 +49,7 @@ export type PaymentRequestRow = {
   transaction_id: string;
   screenshot_url: string;
   status: PaymentStatus;
+  request_type?: string | null;
   admin_notes: string | null;
   reviewed_by: string | null;
   reviewed_at: string | null;
