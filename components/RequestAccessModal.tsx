@@ -348,11 +348,11 @@ export function RequestAccessModal({ isOpen, onClose }: RequestAccessModalProps)
                       <Smartphone className="w-5 h-5" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-amber-900">JazzCash — Jubaid Zia (03042280450)</div>
+                      <div className="text-xs font-bold text-amber-900">JazzCash</div>
                       <div className="font-mono text-sm font-bold text-slate-900 mt-0.5">
                         03042280450
                       </div>
-                      <div className="text-[11px] text-slate-600">Account Title: Jubaid Zia • Primary Method</div>
+                      <div className="text-[11px] text-slate-600">Account Title: Junaid Zia • Primary Method</div>
                     </div>
                   </div>
                   <button
@@ -373,28 +373,44 @@ export function RequestAccessModal({ isOpen, onClose }: RequestAccessModalProps)
                     </div>
                     <div>
                       <div className="text-xs font-bold text-emerald-900">Easypaisa</div>
-                      <div className="text-xs font-semibold text-slate-700 mt-0.5">
-                        Account details available on request
+                      <div className="font-mono text-sm font-bold text-slate-900 mt-0.5">
+                        03042280450
                       </div>
-                      <div className="text-[11px] text-slate-500">Select Easypaisa in next step if paid via Easypaisa</div>
+                      <div className="text-[11px] text-slate-600">Account Title: Junaid Zia</div>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard('03042280450', 'Easypaisa Number')}
+                    className="p-2 text-xs font-semibold bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg transition-colors flex items-center gap-1 font-sans"
+                  >
+                    {copiedKey === 'Easypaisa Number' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedKey === 'Easypaisa Number' ? 'Copied' : 'Copy'}</span>
+                  </button>
                 </div>
 
-                {/* Bank Transfer */}
+                {/* Bank Transfer (Faysal Bank) */}
                 <div className="bg-blue-50/60 border border-blue-200 rounded-xl p-3.5 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="h-10 w-10 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold">
                       <Building2 className="w-5 h-5" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-blue-900">Bank Transfer (IBAN / RAAST)</div>
-                      <div className="text-xs font-semibold text-slate-700 mt-0.5">
-                        Account details available on request
+                      <div className="text-xs font-bold text-blue-900">Bank Transfer (Faysal Bank)</div>
+                      <div className="font-mono text-sm font-bold text-slate-900 mt-0.5">
+                        3810525000002043
                       </div>
-                      <div className="text-[11px] text-slate-500">Select Bank Transfer in next step if paid via Bank</div>
+                      <div className="text-[11px] text-slate-600">Account Title: Junaid Zia • Faysal Bank</div>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard('3810525000002043', 'Faysal Bank Account')}
+                    className="p-2 text-xs font-semibold bg-white hover:bg-blue-100 text-blue-800 border border-blue-300 rounded-lg transition-colors flex items-center gap-1 font-sans"
+                  >
+                    {copiedKey === 'Faysal Bank Account' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedKey === 'Faysal Bank Account' ? 'Copied' : 'Copy'}</span>
+                  </button>
                 </div>
               </div>
 

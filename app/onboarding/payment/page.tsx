@@ -100,23 +100,23 @@ export default function SubmitPaymentProofPage() {
                 <Smartphone className="w-3.5 h-3.5" /> JazzCash (Primary)
               </div>
               <div className="font-mono text-sm font-semibold mt-1">03042280450</div>
-              <div className="text-[11px] text-slate-300 mt-0.5">Title: Jubaid Zia</div>
+              <div className="text-[11px] text-slate-300 mt-0.5">Account Title: Junaid Zia</div>
             </div>
 
             <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
               <div className="flex items-center gap-1.5 text-emerald-400 font-bold">
                 <Smartphone className="w-3.5 h-3.5" /> Easypaisa
               </div>
-              <div className="text-xs font-medium text-slate-300 mt-1">Available on request</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Contact admin for details</div>
+              <div className="font-mono text-sm font-semibold mt-1">03042280450</div>
+              <div className="text-[11px] text-slate-300 mt-0.5">Account Title: Junaid Zia</div>
             </div>
 
             <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
               <div className="flex items-center gap-1.5 text-sky-400 font-bold">
-                <Building2 className="w-3.5 h-3.5" /> Bank Transfer
+                <Building2 className="w-3.5 h-3.5" /> Faysal Bank
               </div>
-              <div className="text-xs font-medium text-slate-300 mt-1">Available on request</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Contact admin for IBAN</div>
+              <div className="font-mono text-sm font-semibold mt-1">3810525000002043</div>
+              <div className="text-[11px] text-slate-300 mt-0.5">Account Title: Junaid Zia • Faysal Bank</div>
             </div>
           </div>
         </div>

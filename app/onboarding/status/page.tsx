@@ -156,23 +156,23 @@ export default async function OnboardingStatusPage() {
               <div className="p-2.5 bg-amber-50/70 rounded-lg border border-amber-200 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Smartphone className="w-4 h-4 text-amber-600" />
-                  <span><strong>JazzCash — Jubaid Zia (03042280450)</strong></span>
+                  <span><strong>JazzCash:</strong> 03042280450</span>
                 </div>
-                <span className="text-[11px] text-amber-800 font-semibold">Primary</span>
+                <span className="text-[11px] text-amber-800 font-semibold">Title: Junaid Zia • Primary</span>
               </div>
               <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Smartphone className="w-4 h-4 text-emerald-600" />
-                  <span><strong>Easypaisa:</strong> Available on request</span>
+                  <span><strong>Easypaisa:</strong> 03042280450</span>
                 </div>
-                <span className="text-[11px] text-slate-400">Contact admin</span>
+                <span className="text-[11px] text-slate-500">Title: Junaid Zia</span>
               </div>
               <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span><strong>Bank Transfer:</strong> Available on request</span>
+                  <span><strong>Faysal Bank:</strong> 3810525000002043</span>
                 </div>
-                <span className="text-[11px] text-slate-400">Contact admin</span>
+                <span className="text-[11px] text-slate-500">Title: Junaid Zia</span>
               </div>
             </div>
           </div>
