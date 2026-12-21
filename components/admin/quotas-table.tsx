@@ -81,7 +81,7 @@ export function QuotasTable({ initialQuotas }: QuotasTableProps) {
                 <th className="py-3.5 px-4">Tenant</th>
                 <th className="py-3.5 px-4">Plan</th>
                 <th className="py-3.5 px-4">Daily Quota (50 Max)</th>
-                <th className="py-3.5 px-4">Monthly Quota (1500 Max)</th>
+                <th className="py-3.5 px-4">Monthly Quota (900 Max)</th>
                 <th className="py-3.5 px-4">Subscription Expiry</th>
                 <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
@@ -100,7 +100,7 @@ export function QuotasTable({ initialQuotas }: QuotasTableProps) {
                   const dailySent = sub.daily_emails_sent || 0;
                   const dailyLimit = sub.daily_email_limit || 50;
                   const monthlySent = sub.monthly_emails_sent || 0;
-                  const monthlyLimit = sub.monthly_email_limit || 1500;
+                  const monthlyLimit = Math.min(900, sub.monthly_email_limit || 900);
                   const dailyPercent = Math.min(100, Math.round((dailySent / dailyLimit) * 100));
                   const monthlyPercent = Math.min(100, Math.round((monthlySent / monthlyLimit) * 100));
                   const isProcessing = processingId === sub.id;

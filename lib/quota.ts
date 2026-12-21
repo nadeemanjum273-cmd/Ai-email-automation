@@ -13,7 +13,7 @@ export interface QuotaValidationResult {
 
 /**
  * Validates and resets the tenant's daily email quota if a new day has arrived.
- * Checks daily limit (50 emails/day) and monthly limit (1,500 emails/month).
+ * Checks daily limit (30 emails/day) and monthly limit (900 emails/month).
  */
 export async function validateUserQuota(userId: string): Promise<QuotaValidationResult> {
   try {
@@ -39,8 +39,8 @@ export async function validateUserQuota(userId: string): Promise<QuotaValidation
         canSend: false,
         remainingDaily: 0,
         remainingMonthly: 0,
-        dailyLimit: 50,
-        monthlyLimit: 1500,
+        dailyLimit: 30,
+        monthlyLimit: 900,
         dailySent: 0,
         monthlySent: 0,
         error:
@@ -55,8 +55,8 @@ export async function validateUserQuota(userId: string): Promise<QuotaValidation
         canSend: false,
         remainingDaily: 0,
         remainingMonthly: 0,
-        dailyLimit: 50,
-        monthlyLimit: 1500,
+        dailyLimit: 30,
+        monthlyLimit: 900,
         dailySent: 0,
         monthlySent: 0,
         error: error?.message || 'No active subscription found.',
@@ -65,8 +65,8 @@ export async function validateUserQuota(userId: string): Promise<QuotaValidation
 
     // 2. Check subscription active status (only if status column exists in schema)
     const subAny = sub as any;
-    const dailyLimit = subAny.daily_limit ?? subAny.daily_email_limit ?? 50;
-    const monthlyLimit = subAny.monthly_limit ?? subAny.monthly_email_limit ?? 1500;
+    const dailyLimit = Math.min(30, subAny.daily_limit ?? subAny.daily_email_limit ?? 30);
+    const monthlyLimit = Math.min(900, subAny.monthly_limit ?? subAny.monthly_email_limit ?? 900);
     let dailySent = subAny.daily_sent ?? subAny.daily_emails_sent ?? 0;
     const monthlySent = subAny.monthly_sent ?? subAny.monthly_emails_sent ?? 0;
 
@@ -134,8 +134,8 @@ export async function validateUserQuota(userId: string): Promise<QuotaValidation
       error: canSend
         ? undefined
         : remainingDaily <= 0
-        ? "Today's daily limit (50 emails) has been reached. Quota will reset tomorrow."
-        : 'Monthly quota (1,500 emails) has been reached.',
+        ? "Today's daily limit (30 emails) has been reached. Quota will reset tomorrow."
+        : 'Monthly quota (900 emails) has been reached.',
     };
   } catch (err: unknown) {
     console.error('Error validating quota:', err);

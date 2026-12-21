@@ -118,12 +118,13 @@ export default async function DashboardPage({ searchParams }: DashboardProps) {
   const isAdmin = profile.role === 'admin';
   const autopilotEnabled =
     Boolean((subscription as any)?.autopilot_enabled) || isAdmin;
-  const dailyResearchLimit =
+  const rawResearchLimit =
     Number((subscription as any)?.daily_research_limit) > 0
       ? Number((subscription as any)?.daily_research_limit)
       : isAdmin
-      ? 50
+      ? 30
       : 0;
+  const dailyResearchLimit = Math.min(30, rawResearchLimit);
   const dailyResearched = Number((subscription as any)?.daily_researched || 0);
 
   let autopilotConfig: AutopilotConfigRow | null = null;
@@ -158,11 +159,11 @@ export default async function DashboardPage({ searchParams }: DashboardProps) {
   const isGoogleConnected = Boolean(googleConnection?.is_connected);
   const connectedGoogleEmail = googleConnection?.google_email || null;
 
-  // Quota Calculations
+  // Quota Calculations (30 daily / 900 monthly package)
   const dailySent = quota.dailySent;
-  const dailyLimit = quota.dailyLimit || 50;
+  const dailyLimit = Math.min(30, quota.dailyLimit || 30);
   const monthlySent = quota.monthlySent;
-  const monthlyLimit = quota.monthlyLimit || 1500;
+  const monthlyLimit = Math.min(900, quota.monthlyLimit || 900);
   const remainingDaily = quota.remainingDaily;
   const remainingMonthly = quota.remainingMonthly;
 
@@ -271,7 +272,7 @@ export default async function DashboardPage({ searchParams }: DashboardProps) {
               Welcome back, {profile.full_name || 'Client'}!
             </h2>
             <p className="text-slate-300 text-xs sm:text-sm mt-1 leading-relaxed">
-              Your Starter Monthly Plan is active with a daily limit of 50 emails and direct Google Sheets automation.
+              Your Starter Monthly Plan is active with a daily limit of 30 emails (900/month) and direct Google Sheets automation.
             </p>
           </div>
 
@@ -325,7 +326,7 @@ export default async function DashboardPage({ searchParams }: DashboardProps) {
             <div className="flex justify-between items-start">
               <div>
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  Monthly Quota (1,500 Max)
+                  Monthly Quota (900 Max)
                 </span>
                 <div className="text-3xl font-black text-slate-900 mt-1">
                   {monthlySent} <span className="text-sm font-semibold text-slate-400 font-mono">/ {monthlyLimit}</span>
@@ -385,6 +386,8 @@ export default async function DashboardPage({ searchParams }: DashboardProps) {
         <CampaignSetup
           isGoogleConnected={isGoogleConnected}
           remainingDailyQuota={remainingDaily}
+          defaultSheetUrl={autopilotConfig?.sheet_url || ''}
+          defaultSheetName={autopilotConfig?.sheet_name || 'Sheet1'}
         />
       </main>
     </div>

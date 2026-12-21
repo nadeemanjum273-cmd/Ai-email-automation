@@ -64,10 +64,10 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
     isAutopilotUpgrade: boolean = false
   ) => {
     const confirmMsg = isAutopilotUpgrade
-      ? `Approve Autopilot Pro upgrade for ${clientName}? This unlocks AI Daily Lead Research (50 leads/day) + QStash Autopilot for 30 days.`
+      ? `Approve Autopilot Pro upgrade for ${clientName}? This unlocks AI Daily Lead Research (30 stores/day) + QStash Autopilot for 30 days.`
       : isRenewal
       ? `Are you sure you want to approve renewal for ${clientName}? This will extend their subscription by 30 days and reset monthly sent emails to 0.`
-      : `Are you sure you want to approve payment for ${clientName}? This will activate their subscription (PKR 3,000/mo, 50 daily / 1500 monthly emails).`;
+      : `Are you sure you want to approve payment for ${clientName}? This will activate their subscription (PKR 3,000/mo, 30 daily / 900 monthly emails).`;
 
     if (!confirm(confirmMsg)) {
       return;
@@ -88,10 +88,10 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
       if (res.success) {
         toast.success(
           isAutopilotUpgrade
-            ? `Autopilot Pro unlocked for ${clientName}! (50 daily leads + QStash Autopilot active).`
+            ? `Autopilot Pro unlocked for ${clientName}! (30 daily stores + QStash Autopilot active).`
             : isRenewal
             ? `Renewal approved! ${clientName}'s subscription was extended by 30 days and monthly quota reset to 0.`
-            : `Payment approved! ${clientName} is now active with 50 daily / 1,500 monthly email quota.`,
+            : `Payment approved! ${clientName} is now active with 30 daily / 900 monthly email quota.`,
           {
             id: toastId,
           }
@@ -226,7 +226,7 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
               Allocated Quota / Tenant
             </div>
             <div className="text-2xl font-bold text-emerald-600 mt-1">50 / Day</div>
-            <div className="text-xs text-slate-500 mt-1">1,500 Emails / Month</div>
+            <div className="text-xs text-slate-500 mt-1">900 Emails / Month</div>
           </div>
           <div className="h-12 w-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200">
             <CheckCircle className="w-6 h-6" />

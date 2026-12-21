@@ -172,19 +172,25 @@ export async function generatePersonalizedEmail({
 - Contact Name: ${lead.name || 'Business Owner'}
 - Company/Business: ${lead.company || 'Your Business'}
 - Niche/Industry: ${lead.niche || 'Local Business'}
-${lead.notes ? `- Additional Context: ${lead.notes}` : ''}
+${lead.notes ? `- Store Support Context: ${lead.notes}` : ''}
 
-Original User Template / Value Proposition:
+Subject Line Template:
+"""
+${fallbackSubject}
+"""
+
+Original User Email Body Template:
 """
 ${fallbackBody}
 """
 
 Instructions:
-1. Personalize the email naturally for this prospect's name, company, and niche while preserving the sender's core offer and tone.
-2. MANDATORY: Keep ALL URLs/links from the original template verbatim (do not remove, shorten, or modify any link).
-3. MANDATORY: Keep the sender's name, introduction, and exact closing sign-off/signature (e.g., "Best regards," and sender name) at the bottom of the email.
-4. Include a low-friction call-to-action question before the sign-off.
-5. Avoid buzzwords, corporate fluff, or placeholders like [Your Name]. Do not include a Subject line.`;
+1. Return ONLY a valid JSON object with keys: {"subject": string, "body": string}.
+2. Personalize the body naturally for this prospect's name, company, niche, and support context while preserving the sender's core offer and tone.
+3. MANDATORY: Keep ALL URLs/links from the original body template verbatim.
+4. MANDATORY: Keep the sender's name, introduction, and exact closing sign-off/signature at the bottom of "body".
+5. Include a low-friction call-to-action question before the sign-off.
+6. Never include unreplaced placeholders like {{Name}} or [Your Name], deceptive RE:/FWD: prefixes, or exaggerated revenue guarantees.`;
 
     const candidateModels = [
       'gemini-3.5-flash-lite',
@@ -193,6 +199,7 @@ Instructions:
       'gemini-1.5-flash',
     ];
 
+    let aiGeneratedSubject: string | undefined;
     let aiGeneratedBody: string | undefined;
 
     for (const model of candidateModels) {
@@ -202,17 +209,43 @@ Instructions:
           contents: prompt,
           config: {
             systemInstruction:
-              'You are an expert B2B cold email copywriter. Personalize the user template for the prospect while strictly preserving all URLs/links, sender details, and the closing sign-off signature at the end. Never output a Subject line.',
-            temperature: 0.6,
+              'You are a strict JSON draft generator for B2B cold outreach. Output ONLY valid JSON {"subject": string, "body": string}. Strictly preserve all URLs/links, sender details, and closing signature in "body". You never make sending or policy decisions.',
+            temperature: 0.5,
+            responseMimeType: 'application/json',
           },
         });
 
-        const text = response.text?.trim();
-        if (text && text.length > 20) {
-          aiGeneratedBody = ensureLinksAndSignoff(text, fallbackBody);
+        const rawText = response.text?.trim();
+        if (!rawText) continue;
+
+        let parsedSubject = fallbackSubject;
+        let parsedBody = '';
+
+        try {
+          const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+          const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : rawText) as {
+            subject?: string;
+            body?: string;
+          };
+          if (typeof parsed.subject === 'string' && parsed.subject.trim().length > 3) {
+            parsedSubject = replacePlaceholders(parsed.subject.trim(), lead);
+          }
+          if (typeof parsed.body === 'string' && parsed.body.trim().length > 20) {
+            parsedBody = parsed.body.trim();
+          }
+        } catch {
+          // Graceful plaintext fallback if a model returns raw text instead of JSON
+          if (!rawText.startsWith('{') && rawText.length > 20) {
+            parsedBody = rawText;
+          }
+        }
+
+        if (parsedBody && parsedBody.length > 20) {
+          aiGeneratedSubject = parsedSubject;
+          aiGeneratedBody = ensureLinksAndSignoff(parsedBody, fallbackBody);
           break;
         }
-      } catch (modelErr) {
+      } catch {
         // Try next candidate model
         continue;
       }
@@ -220,7 +253,7 @@ Instructions:
 
     if (aiGeneratedBody && aiGeneratedBody.length > 20) {
       return {
-        subject: fallbackSubject,
+        subject: aiGeneratedSubject || fallbackSubject,
         body: aiGeneratedBody,
         isAiGenerated: true,
       };

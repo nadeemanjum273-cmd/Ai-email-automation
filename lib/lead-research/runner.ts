@@ -16,8 +16,16 @@ import {
   enrichLeadsWithGemini,
   scrapeAndVerifyStore,
 } from '@/lib/lead-research/scraper-verifier';
-import { appendDiscoveredLeadsToSheet } from '@/lib/lead-research/sheets-append';
+import {
+  appendDiscoveredLeadsToSheet,
+  getExistingSheetEmails,
+} from '@/lib/lead-research/sheets-append';
 import { getAppBaseUrl, isQStashConfigured, publishToQStash } from '@/lib/qstash';
+import { updateSheetRowStatus } from '@/lib/sheets-sync';
+import {
+  computeHumanizedDelaySeconds,
+  ESCALATION_KEYWORDS,
+} from '@/lib/policy-guardrails';
 
 export interface ResearchBatchSummary {
   success: boolean;
@@ -29,6 +37,11 @@ export interface ResearchBatchSummary {
   queriesUsed: number;
   providerUsed: string | null;
   qstashConfigured: boolean;
+  remainingDailyResearchQuota?: number;
+  dailyResearchLimit?: number;
+  dailyResearched?: number;
+  hasMoreToFind?: boolean;
+  nextPageOffset?: number;
   notice?: string;
   error?: string;
   leads?: DiscoveredLeadRow[];
@@ -40,25 +53,30 @@ function extractSheetId(input: string): string {
   return match && match[1] ? match[1] : trimmed;
 }
 
-function randomDelayBetween(minSec: number, maxSec: number): number {
-  return Math.floor(Math.random() * (maxSec - minSec + 1)) + minSec;
-}
-
 /**
- * Schedules verified discovered leads via Upstash QStash with cumulative 45-90s
- * humanized anti-spam delays so emails send safely even while the browser is closed.
+ * Schedules human-approved discovered leads via Upstash QStash with cumulative 45–90s
+ * humanized anti-spam delays, enforcing quota, escalation keywords, and deduplication.
  */
 export async function queueLeadsForQStashDispatch(params: {
   userId: string;
   leads: DiscoveredLeadRow[];
-}): Promise<{ queuedCount: number; notice?: string }> {
+  humanApproved: boolean;
+}): Promise<{ queuedCount: number; escalatedCount?: number; notice?: string }> {
   if (params.leads.length === 0) return { queuedCount: 0 };
+
+  if (!params.humanApproved) {
+    return {
+      queuedCount: 0,
+      notice:
+        'Leads staged as Pending in Google Sheet. Explicit human approval is required before outbound sending.',
+    };
+  }
 
   if (!isQStashConfigured()) {
     return {
       queuedCount: 0,
       notice:
-        'Leads saved to Google Sheet as Pending. Add QSTASH_TOKEN in environment variables to enable background auto-sending.',
+        'Leads saved to Google Sheet as Pending. Add QSTASH_TOKEN in environment variables to enable background queue sending.',
     };
   }
 
@@ -66,26 +84,83 @@ export async function queueLeadsForQStashDispatch(params: {
   if (!quota.canSend || quota.remainingDaily <= 0 || quota.remainingMonthly <= 0) {
     return {
       queuedCount: 0,
-      notice: 'Daily or monthly email sending quota reached; leads saved to Sheet as Pending.',
+      notice: 'Daily or monthly email sending quota reached; leads remain Pending in Sheet.',
     };
   }
 
+  const adminSupabase = createAdminClient();
+  const { data: cfgRow } = await adminSupabase
+    .from('autopilot_configs')
+    .select('sheet_id, sheet_name')
+    .eq('user_id', params.userId)
+    .maybeSingle();
+
+  let oauth2Client = null;
+  try {
+    const g = await getAuthorizedClientForUser(params.userId);
+    oauth2Client = g.oauth2Client;
+  } catch {
+    oauth2Client = null;
+  }
+
+  // Filter out already-sent leads and leads containing escalation keywords
+  const eligibleLeads: DiscoveredLeadRow[] = [];
+  let escalatedCount = 0;
+
+  for (const lead of params.leads) {
+    if (lead.dispatch_status === 'sent' || lead.dispatch_status === 'queued') {
+      continue;
+    }
+
+    const metaHaystack = `${lead.email} ${lead.store_name} ${lead.niche} ${lead.ai_signal}`.toLowerCase();
+    const matchedEsc = ESCALATION_KEYWORDS.filter((kw) => metaHaystack.includes(kw));
+
+    if (matchedEsc.length > 0) {
+      escalatedCount++;
+      await adminSupabase
+        .from('discovered_leads')
+        .update({
+          dispatch_status: 'pending_review',
+          error_message: `Escalation keyword(s): ${matchedEsc.join(', ')}`,
+        } as any)
+        .eq('id', lead.id);
+
+      if (
+        oauth2Client &&
+        (cfgRow as any)?.sheet_id &&
+        lead.sheet_row_number &&
+        lead.status_col_index !== null
+      ) {
+        await updateSheetRowStatus(
+          oauth2Client,
+          (cfgRow as any).sheet_id,
+          (cfgRow as any).sheet_name || 'Sheet1',
+          lead.sheet_row_number,
+          lead.status_col_index,
+          'Escalated - Human Review'
+        );
+      }
+      continue;
+    }
+
+    eligibleLeads.push(lead);
+  }
+
   const maxToQueue = Math.min(
-    params.leads.length,
+    eligibleLeads.length,
     quota.remainingDaily,
     quota.remainingMonthly
   );
-  const targetLeads = params.leads.slice(0, maxToQueue);
-  const adminSupabase = createAdminClient();
+  const targetLeads = eligibleLeads.slice(0, maxToQueue);
   const destinationUrl = `${getAppBaseUrl()}/api/autopilot/send-lead`;
 
-  let cumulativeDelay = 10; // First lead fires after 10 seconds
+  let cumulativeDelay = 10;
   let queuedCount = 0;
 
   for (let i = 0; i < targetLeads.length; i++) {
     const lead = targetLeads[i];
     if (i > 0) {
-      cumulativeDelay += randomDelayBetween(45, 90);
+      cumulativeDelay += computeHumanizedDelaySeconds();
     }
 
     const scheduledFor = new Date(Date.now() + cumulativeDelay * 1000).toISOString();
@@ -94,6 +169,7 @@ export async function queueLeadsForQStashDispatch(params: {
       body: {
         userId: params.userId,
         leadId: lead.id,
+        humanApproved: true,
       },
       delaySeconds: cumulativeDelay,
       retries: 2,
@@ -108,17 +184,40 @@ export async function queueLeadsForQStashDispatch(params: {
           dispatch_status: 'queued',
           qstash_message_id: pub.messageId || null,
           scheduled_for: scheduledFor,
+          error_message: null,
         } as any)
         .eq('id', lead.id);
+
+      if (
+        oauth2Client &&
+        (cfgRow as any)?.sheet_id &&
+        lead.sheet_row_number &&
+        lead.status_col_index !== null
+      ) {
+        await updateSheetRowStatus(
+          oauth2Client,
+          (cfgRow as any).sheet_id,
+          (cfgRow as any).sheet_name || 'Sheet1',
+          lead.sheet_row_number,
+          lead.status_col_index,
+          'Queued'
+        );
+      }
     }
+  }
+
+  const notices: string[] = [];
+  if (escalatedCount > 0) {
+    notices.push(`${escalatedCount} lead(s) held due to escalation guardrail.`);
+  }
+  if (queuedCount < eligibleLeads.length) {
+    notices.push(`Queued ${queuedCount} of ${eligibleLeads.length} approved leads (45–90s cadence).`);
   }
 
   return {
     queuedCount,
-    notice:
-      queuedCount < params.leads.length
-        ? `Queued ${queuedCount} of ${params.leads.length} leads via QStash (45–90s cadence).`
-        : undefined,
+    escalatedCount,
+    notice: notices.length > 0 ? notices.join(' ') : undefined,
   };
 }
 
@@ -129,6 +228,7 @@ export async function queueLeadsForQStashDispatch(params: {
 export async function executeTenantResearchBatch(params: {
   userId: string;
   maxLeadsPerRun?: number;
+  pageOffset?: number;
 }): Promise<ResearchBatchSummary> {
   const adminSupabase = createAdminClient();
   const todayStr = new Date().toISOString().split('T')[0];
@@ -181,12 +281,14 @@ export async function executeTenantResearchBatch(params: {
     };
   }
 
-  const dailyResearchLimit =
+  // Enforce platform cap of 30 daily researched e-commerce stores
+  const rawLimit =
     Number((sub as any)?.daily_research_limit) > 0
       ? Number((sub as any)?.daily_research_limit)
       : isAdmin
-      ? 50
+      ? 30
       : 0;
+  const dailyResearchLimit = Math.min(30, rawLimit);
 
   let dailyResearched = Number((sub as any)?.daily_researched || 0);
   const lastResearchReset = (sub as any)?.last_research_reset_date;
@@ -325,11 +427,18 @@ export async function executeTenantResearchBatch(params: {
     };
   }
 
-  // 4. Fetch previously discovered domains & emails for strict deduplication
-  const { data: existingLeads } = await adminSupabase
-    .from('discovered_leads')
-    .select('domain, email')
-    .eq('user_id', params.userId);
+  // 4. Fetch previously discovered domains & emails (from BOTH DB and Google Sheet) for strict deduplication
+  const [{ data: existingLeads }, existingSheetEmails] = await Promise.all([
+    adminSupabase
+      .from('discovered_leads')
+      .select('domain, email')
+      .eq('user_id', params.userId),
+    getExistingSheetEmails({
+      authClient: oauth2Client,
+      spreadsheetId,
+      sheetName: config.sheet_name || 'Sheet1',
+    }),
+  ]);
 
   const excludeDomains = new Set<string>(
     (existingLeads || []).map((r: any) => String(r.domain || '').toLowerCase()).filter(Boolean)
@@ -337,9 +446,12 @@ export async function executeTenantResearchBatch(params: {
   const excludeEmails = new Set<string>(
     (existingLeads || []).map((r: any) => String(r.email || '').toLowerCase()).filter(Boolean)
   );
+  existingSheetEmails.forEach((em) => excludeEmails.add(em));
 
-  // Cap single invocation to keep serverless runtime well under timeout (~15-35s)
-  const hardRunCap = Math.min(params.maxLeadsPerRun || 15, remainingResearchQuota);
+  // Cap single HTTP invocation to keep serverless runtime well under 60s;
+  // caller (UI loop or QStash chain) automatically continues until full 30/day target is met.
+  const hardRunCap = Math.min(params.maxLeadsPerRun || 10, remainingResearchQuota);
+  const pageOffset = Math.max(1, Number(params.pageOffset) || 1);
   const fallbackNiche =
     extractNicheKeywords(config.prompt)
       .slice(0, 2)
@@ -370,14 +482,22 @@ export async function executeTenantResearchBatch(params: {
   let providerUsed: string | null = searchStatus.activeProvider;
   const startedAt = Date.now();
 
-  // 5. Discover & verify per city
-  for (const cityTarget of cities) {
+  // 5. Discover & verify across configured cities with deep pagination (never stops early on page 1)
+  const rotatedCities =
+    cities.length > 1
+      ? [
+          ...cities.slice((pageOffset - 1) % cities.length),
+          ...cities.slice(0, (pageOffset - 1) % cities.length),
+        ]
+      : cities;
+
+  for (const cityTarget of rotatedCities) {
     if (verifiedList.length >= hardRunCap) break;
-    // Safety time guard (42s max discovery phase so sheet write + DB finish cleanly)
-    if (Date.now() - startedAt > 42000) break;
+    // Safety time guard (38s max discovery phase so sheet write + DB finish cleanly under 60s)
+    if (Date.now() - startedAt > 38000) break;
 
     const cityQuota = Math.min(
-      Math.max(1, Number(cityTarget.limit) || 5),
+      Math.max(2, Number(cityTarget.limit) || 5),
       hardRunCap - verifiedList.length
     );
 
@@ -388,18 +508,19 @@ export async function executeTenantResearchBatch(params: {
       platform: config.platform || 'Shopify',
       desiredCount: cityQuota,
       excludeDomains,
+      pageOffset,
     });
 
     queriesUsed += searchRes.queriesUsed;
     providerUsed = searchRes.providerUsed;
 
     let cityAccepted = 0;
-    // Process candidates in small concurrent chunks of 3
-    for (let i = 0; i < searchRes.candidates.length; i += 3) {
+    // Process candidates in small concurrent chunks of 4 for faster throughput
+    for (let i = 0; i < searchRes.candidates.length; i += 4) {
       if (cityAccepted >= cityQuota || verifiedList.length >= hardRunCap) break;
-      if (Date.now() - startedAt > 42000) break;
+      if (Date.now() - startedAt > 38000) break;
 
-      const chunk = searchRes.candidates.slice(i, i + 3);
+      const chunk = searchRes.candidates.slice(i, i + 4);
       const chunkResults = await Promise.all(
         chunk.map(async (cand) => {
           const scraped = await scrapeAndVerifyStore({
@@ -499,8 +620,12 @@ export async function executeTenantResearchBatch(params: {
       queriesUsed,
       providerUsed,
       qstashConfigured: qstashReady,
-      notice:
-        'No new matching stores with verified public emails passed your filters in this batch. Try broadening the age window or adding more cities.',
+      remainingDailyResearchQuota: remainingResearchQuota,
+      dailyResearchLimit,
+      dailyResearched,
+      hasMoreToFind: remainingResearchQuota > 0 && pageOffset < 6,
+      nextPageOffset: pageOffset + 1,
+      notice: 'Searching deeper pages for fresh stores...',
       leads: [],
     };
   }
@@ -512,8 +637,7 @@ export async function executeTenantResearchBatch(params: {
     config.offer_context || ''
   );
 
-  // 7. Append directly to destination Google Sheet
-  const willAutoQueue = config.send_mode === 'auto' && qstashReady;
+  // 7. Append directly to destination Google Sheet as 'Pending' (human approval gate enforced)
   const sheetResults = await appendDiscoveredLeadsToSheet({
     authClient: oauth2Client,
     spreadsheetId,
@@ -527,7 +651,7 @@ export async function executeTenantResearchBatch(params: {
       ageLabel: l.ageLabel,
       city: l.city,
       countryCode: l.countryCode,
-      initialStatus: willAutoQueue ? 'Queued' : 'Pending',
+      initialStatus: 'Pending',
     })),
   });
 
@@ -570,18 +694,10 @@ export async function executeTenantResearchBatch(params: {
       .eq('id', sub.id);
   }
 
-  // 10. If Mode = 'auto', enqueue leads via Upstash QStash with 45-90s delays
-  let queuedForAutoSendCount = 0;
-  let notice: string | undefined;
-
-  if (config.send_mode === 'auto') {
-    const queueRes = await queueLeadsForQStashDispatch({
-      userId: params.userId,
-      leads: insertedLeads,
-    });
-    queuedForAutoSendCount = queueRes.queuedCount;
-    notice = queueRes.notice;
-  }
+  // 10. Human-in-the-loop guardrail: newly discovered leads stage as Pending until human approval
+  const queuedForAutoSendCount = 0;
+  const notice =
+    'Verified leads staged in Google Sheet as Pending. Review drafts and click "Approve & Queue via QStash" to dispatch with 45–90s delays.';
 
   const summaryPayload = {
     ranAt: new Date().toISOString(),
@@ -603,6 +719,9 @@ export async function executeTenantResearchBatch(params: {
     } as any)
     .eq('user_id', params.userId);
 
+  const updatedDailyResearched = dailyResearched + enrichedList.length;
+  const updatedRemaining = Math.max(0, dailyResearchLimit - updatedDailyResearched);
+
   return {
     success: true,
     foundCount: enrichedList.length,
@@ -613,6 +732,11 @@ export async function executeTenantResearchBatch(params: {
     queriesUsed,
     providerUsed,
     qstashConfigured: qstashReady,
+    remainingDailyResearchQuota: updatedRemaining,
+    dailyResearchLimit,
+    dailyResearched: updatedDailyResearched,
+    hasMoreToFind: updatedRemaining > 0 && pageOffset < 6,
+    nextPageOffset: pageOffset + 1,
     notice,
     leads: insertedLeads,
   };

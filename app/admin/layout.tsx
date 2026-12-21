@@ -93,11 +93,11 @@ export default function AdminLayout({
           <div className="mt-2.5 space-y-1 text-slate-300 text-[11px]">
             <div className="flex justify-between">
               <span>Daily Quota:</span>
-              <span className="font-semibold text-emerald-400">50 Emails</span>
+              <span className="font-semibold text-emerald-400">30 Emails</span>
             </div>
             <div className="flex justify-between">
               <span>Monthly Quota:</span>
-              <span className="font-semibold text-emerald-400">1,500 Emails</span>
+              <span className="font-semibold text-emerald-400">900 Emails</span>
             </div>
           </div>
         </div>

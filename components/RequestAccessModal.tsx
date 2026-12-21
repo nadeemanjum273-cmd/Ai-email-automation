@@ -331,7 +331,7 @@ export function RequestAccessModal({ isOpen, onClose }: RequestAccessModalProps)
                   <div className="text-lg font-black text-emerald-700 font-sans">PKR 3,000 / Month</div>
                 </div>
                 <div className="text-right text-[11px] text-emerald-800 font-sans">
-                  50 Daily Emails<br />1,500 Monthly Quota
+                  30 Daily Emails<br />900 Monthly Quota
                 </div>
               </div>
 

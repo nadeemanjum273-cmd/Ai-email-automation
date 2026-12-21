@@ -84,7 +84,7 @@ export default function SubmitPaymentProofPage() {
             Submit Payment Proof
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            AI Email coldreach • <strong>PKR 3,000 / Month</strong> (50 Daily / 1,500 Monthly Emails)
+            AI Email coldreach • <strong>PKR 3,000 / Month</strong> (30 Daily / 900 Monthly Emails)
           </p>
         </div>
 
@@ -170,7 +170,7 @@ export default function SubmitPaymentProofPage() {
           <div className="bg-sky-50 border border-sky-100 rounded-xl p-3 text-xs text-sky-800 flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
             <span>
-              Once submitted, our admin team verifies the proof. Your daily 50 and monthly 1,500 email limits will be unlocked immediately upon approval.
+              Once submitted, our admin team verifies the proof. Your daily 30 and monthly 900 email limits will be unlocked immediately upon approval.
             </span>
           </div>
 

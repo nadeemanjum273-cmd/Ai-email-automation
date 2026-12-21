@@ -1,6 +1,6 @@
 import dns from 'dns/promises';
 import { GoogleGenAI } from '@google/genai';
-import { getMarketByCode } from '@/lib/lead-research/markets';
+import { ECOMMERCE_VERTICALS, getMarketByCode } from '@/lib/lead-research/markets';
 
 export interface ScrapedStoreDetails {
   email: string;
@@ -9,6 +9,7 @@ export interface ScrapedStoreDetails {
   storeName: string;
   detectedPlatform: string;
   niche: string;
+  hasSupportGap: boolean;
   aiSignal: string;
   homepageHtmlSample: string;
 }
@@ -142,7 +143,93 @@ export async function verifyEmailDomainMx(email: string): Promise<boolean> {
   }
 }
 
-async function fetchPageHtml(url: string, timeoutMs: number = 4500): Promise<string | null> {
+const BLOCKED_REDIRECT_FRAGMENTS = [
+  '/password',
+  '/suspended',
+  'sedoparking.com',
+  'hugedomains.com',
+  'dan.com',
+  'afternic.com',
+  'parkingcrew.net',
+  'bodis.com',
+  'godaddy.com/forsale',
+  'cgi-sys/suspendedpage',
+];
+
+const BLOCKED_TITLE_PATTERNS = [
+  /just a moment/i,
+  /attention required/i,
+  /access denied/i,
+  /403\s*forbidden/i,
+  /404\s*not found/i,
+  /page not found/i,
+  /502\s*bad gateway/i,
+  /503\s*service unavailable/i,
+  /account suspended/i,
+  /domain.*for sale/i,
+  /opening soon/i,
+  /coming soon/i,
+  /store.*unavailable/i,
+  /security check/i,
+  /bot protection/i,
+  /blocked/i,
+  /cloudflare/i,
+];
+
+const BLOCKED_BODY_PHRASES = [
+  'sorry, you have been blocked',
+  'you are unable to access',
+  'enable javascript and cookies to continue',
+  'checking if the site connection is secure',
+  'verify you are human',
+  'this store is currently unavailable',
+  'sorry, this store is currently unavailable',
+  'enter using password',
+  'this domain is for sale',
+  'buy this domain',
+  'this domain has expired',
+  'account has been suspended',
+  'access to this page has been denied',
+  'error 1020',
+  'error 522',
+  'error 520',
+  'cf-error-details',
+  'ray id:',
+];
+
+/**
+ * Rejects blocked, WAF/Cloudflare challenge, 403/404 error, parked, password-locked,
+ * or suspended websites so broken domains are never added to Google Sheets.
+ */
+export function isBlockedOrErrorPage(
+  html: string,
+  finalUrl: string,
+  titleText: string = ''
+): boolean {
+  if (!html || html.trim().length < 900) return true;
+
+  const lowerUrl = (finalUrl || '').toLowerCase();
+  if (BLOCKED_REDIRECT_FRAGMENTS.some((frag) => lowerUrl.includes(frag))) {
+    return true;
+  }
+
+  const lowerTitle = (titleText || '').trim();
+  if (lowerTitle && BLOCKED_TITLE_PATTERNS.some((rx) => rx.test(lowerTitle))) {
+    return true;
+  }
+
+  const bodySample = html.slice(0, 25000).toLowerCase();
+  if (BLOCKED_BODY_PHRASES.some((phrase) => bodySample.includes(phrase))) {
+    return true;
+  }
+
+  return false;
+}
+
+async function fetchPageHtml(
+  url: string,
+  timeoutMs: number = 4500
+): Promise<{ html: string; finalUrl: string } | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -157,14 +244,24 @@ async function fetchPageHtml(url: string, timeoutMs: number = 4500): Promise<str
       signal: controller.signal,
     });
 
-    if (!res.ok) return null;
+    if (res.status < 200 || res.status >= 300) return null;
     const contentType = res.headers.get('content-type') || '';
     if (contentType && !contentType.includes('text/html') && !contentType.includes('xhtml')) {
       return null;
     }
 
-    const text = await res.text();
-    return text.slice(0, 180000); // Cap memory footprint
+    const text = (await res.text()).slice(0, 180000);
+    const titleMatch = text.match(/<title[^>]*>([^<]{1,120})<\/title>/i);
+    const pageTitle = titleMatch ? titleMatch[1] : '';
+
+    if (isBlockedOrErrorPage(text, res.url || url, pageTitle)) {
+      return null;
+    }
+
+    return {
+      html: text,
+      finalUrl: res.url || url,
+    };
   } catch {
     return null;
   } finally {
@@ -172,8 +269,40 @@ async function fetchPageHtml(url: string, timeoutMs: number = 4500): Promise<str
   }
 }
 
-function detectPlatformAndSignals(html: string): {
+/**
+ * Classifies a store across the 16 target e-commerce verticals based on page HTML,
+ * title, and search snippet, falling back cleanly if custom.
+ */
+export function classifyStoreVertical(
+  html: string,
+  titleHint: string,
+  snippetHint: string,
+  fallbackNiche: string
+): string {
+  const metaSample = `${titleHint} ${snippetHint} ${html.slice(0, 25000)}`.toLowerCase();
+
+  let bestLabel = '';
+  let bestScore = 0;
+
+  for (const vertical of ECOMMERCE_VERTICALS) {
+    let score = 0;
+    for (const kw of vertical.keywords) {
+      if (metaSample.includes(kw.toLowerCase())) {
+        score += titleHint.toLowerCase().includes(kw.toLowerCase()) ? 3 : 1;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestLabel = vertical.label;
+    }
+  }
+
+  return bestScore > 0 ? bestLabel : fallbackNiche || 'E-commerce Store';
+}
+
+function detectPlatformAndSupportGaps(html: string): {
   platform: string;
+  hasSupportGap: boolean;
   aiSignal: string;
 } {
   const lower = html.toLowerCase();
@@ -190,28 +319,49 @@ function detectPlatformAndSignals(html: string): {
   }
 
   const chatWidgets = [
-    { key: 'gorgias', name: 'Gorgias' },
-    { key: 'tidio', name: 'Tidio' },
-    { key: 'zendesk', name: 'Zendesk' },
-    { key: 'intercom', name: 'Intercom' },
-    { key: 'crisp.chat', name: 'Crisp' },
-    { key: 'tawk.to', name: 'Tawk.to' },
-    { key: 'livechatinc', name: 'LiveChat' },
-    { key: 're:amaze', name: 'Re:amaze' },
-    { key: 'reamaze', name: 'Re:amaze' },
+    { key: 'gorgias', name: 'Gorgias', isAiCapable: true },
+    { key: 'intercom', name: 'Intercom', isAiCapable: true },
+    { key: 'zendesk', name: 'Zendesk', isAiCapable: false },
+    { key: 'tidio', name: 'Tidio', isAiCapable: false },
+    { key: 'crisp.chat', name: 'Crisp', isAiCapable: false },
+    { key: 'tawk.to', name: 'Tawk.to', isAiCapable: false },
+    { key: 'livechatinc', name: 'LiveChat', isAiCapable: false },
+    { key: 'richpanel', name: 'Richpanel', isAiCapable: true },
+    { key: 'freshdesk', name: 'Freshdesk', isAiCapable: false },
+    { key: 'reamaze', name: 'Re:amaze', isAiCapable: false },
   ];
 
   const foundWidget = chatWidgets.find((w) => lower.includes(w.key));
   const hasWhatsApp = lower.includes('wa.me/') || lower.includes('api.whatsapp.com');
+  const hasReturnsOrSizingLoad =
+    lower.includes('refund') ||
+    lower.includes('returns') ||
+    lower.includes('size-guide') ||
+    lower.includes('size chart') ||
+    lower.includes('track your order');
+  const hasSelfServeTrackingPortal =
+    lower.includes('aftership') || lower.includes('loopreturns') || lower.includes('wonderment');
 
-  let aiSignal = `${platform} • No live chat or AI support bot detected`;
-  if (foundWidget) {
-    aiSignal = `${platform} • Uses ${foundWidget.name} widget (potential human/AI support upgrade)`;
-  } else if (hasWhatsApp) {
-    aiSignal = `${platform} • Manual WhatsApp link only — no automated support bot`;
+  const gaps: string[] = [];
+  if (!foundWidget && !hasWhatsApp) {
+    gaps.push('No live chat or AI support bot');
+  } else if (!foundWidget && hasWhatsApp) {
+    gaps.push('Manual WhatsApp only (no automated chat)');
+  } else if (foundWidget && !foundWidget.isAiCapable) {
+    gaps.push(`Basic ${foundWidget.name} widget (manual agent load)`);
   }
 
-  return { platform, aiSignal };
+  if (hasReturnsOrSizingLoad && !hasSelfServeTrackingPortal) {
+    gaps.push('manual order/returns inquiries');
+  }
+
+  const hasSupportGap = gaps.length > 0 || !foundWidget;
+  const aiSignal =
+    gaps.length > 0
+      ? `${platform} • ${gaps.join(' + ')}`
+      : `${platform} • Active ${foundWidget?.name || 'support'} stack (24/7 CX overflow candidate)`;
+
+  return { platform, hasSupportGap, aiSignal };
 }
 
 function cleanBrandTitle(rawTitle: string, domain: string): string {
@@ -241,17 +391,28 @@ export async function scrapeAndVerifyStore(params: {
   snippetHint: string;
   fallbackNiche: string;
 }): Promise<ScrapedStoreDetails | null> {
-  const homepageHtml = await fetchPageHtml(params.originUrl, 4500);
-  if (!homepageHtml) return null;
+  const homePage = await fetchPageHtml(params.originUrl, 4500);
+  if (!homePage) return null;
+  const homepageHtml = homePage.html;
 
-  const { platform, aiSignal } = detectPlatformAndSignals(homepageHtml);
+  const { platform, hasSupportGap, aiSignal } = detectPlatformAndSupportGaps(homepageHtml);
+  const classifiedVertical = classifyStoreVertical(
+    homepageHtml,
+    params.titleHint,
+    params.snippetHint,
+    params.fallbackNiche
+  );
 
   // Extract <title> if search titleHint is sparse
   const htmlTitleMatch = homepageHtml.match(/<title[^>]*>([^<]{2,100})<\/title>/i);
-  const storeName = cleanBrandTitle(
-    params.titleHint || (htmlTitleMatch ? htmlTitleMatch[1] : ''),
-    params.domain
-  );
+  const rawHtmlTitle = htmlTitleMatch ? htmlTitleMatch[1] : '';
+  if (rawHtmlTitle && BLOCKED_TITLE_PATTERNS.some((rx) => rx.test(rawHtmlTitle))) {
+    return null;
+  }
+  const storeName = cleanBrandTitle(params.titleHint || rawHtmlTitle, params.domain);
+  if (BLOCKED_TITLE_PATTERNS.some((rx) => rx.test(storeName))) {
+    return null;
+  }
 
   let foundEmail = '';
   let emailSource = 'homepage';
@@ -269,9 +430,9 @@ export async function scrapeAndVerifyStore(params: {
   if (!hasOwnDomainOnHome) {
     const pathsToTry = market.contactPaths.slice(0, 3);
     for (const subPath of pathsToTry) {
-      const pageHtml = await fetchPageHtml(`${params.originUrl}${subPath}`, 3800);
-      if (!pageHtml) continue;
-      const pageEmails = extractCleanEmails(pageHtml, params.domain);
+      const subPage = await fetchPageHtml(`${params.originUrl}${subPath}`, 3800);
+      if (!subPage) continue;
+      const pageEmails = extractCleanEmails(subPage.html, params.domain);
       if (pageEmails.length > 0) {
         foundEmail = pageEmails[0];
         emailSource = subPath;
@@ -293,7 +454,8 @@ export async function scrapeAndVerifyStore(params: {
     mxValid,
     storeName,
     detectedPlatform: platform,
-    niche: params.fallbackNiche || 'E-commerce Store',
+    niche: classifiedVertical,
+    hasSupportGap,
     aiSignal,
     homepageHtmlSample: homepageHtml.slice(0, 12000),
   };
@@ -340,7 +502,10 @@ Return ONLY a valid JSON array where each item has:
         const res = await ai.models.generateContent({
           model,
           contents: prompt,
-          config: { temperature: 0.3 },
+          config: {
+            temperature: 0.25,
+            responseMimeType: 'application/json',
+          },
         });
         const raw = res.text?.trim() || '';
         const jsonMatch = raw.match(/\[[\s\S]*\]/);

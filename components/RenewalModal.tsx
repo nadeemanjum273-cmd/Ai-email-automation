@@ -168,7 +168,7 @@ export function RenewalSubscriptionButton({ hasPendingRenewal = false }: Renewal
                 <div>
                   <h2 className="text-lg font-bold leading-tight">Renew Monthly Subscription</h2>
                   <p className="text-xs text-sky-300 mt-0.5">
-                    PKR 3,000 • Extends expiry +30 days &amp; resets monthly quota to 1,500
+                    PKR 3,000 • Extends expiry +30 days &amp; resets monthly quota to 900
                   </p>
                 </div>
               </div>

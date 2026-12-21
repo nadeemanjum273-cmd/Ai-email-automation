@@ -4,6 +4,10 @@ import { validateUserQuota, incrementQuotaUsage } from '@/lib/quota';
 import { fetchPendingLeads, updateSheetRowStatus, ColumnMapping } from '@/lib/sheets-sync';
 import { generatePersonalizedEmail } from '@/lib/ai-personalizer';
 import { sendGmailMessage } from '@/lib/gmail-sender';
+import {
+  computeHumanizedDelaySeconds,
+  evaluateOutboundPolicyGuardrails,
+} from '@/lib/policy-guardrails';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,7 +67,7 @@ export async function POST(req: Request) {
   if (!quota.canSend || quota.remainingDaily <= 0 || quota.remainingMonthly <= 0) {
     return new Response(
       JSON.stringify({
-        error: quota.error || 'Email quota exceeded. Daily max is 50, monthly max is 1,500.',
+        error: quota.error || 'Email quota exceeded. Daily max is 30, monthly max is 900.',
       }),
       {
         status: 403,
@@ -106,12 +110,12 @@ export async function POST(req: Request) {
       };
 
       try {
-        // Enforce hard daily quota ceiling
+        // Enforce hard daily quota ceiling (30/day)
         const effectiveLimit = Math.min(
           Number(batchSize) || 10,
           quota.remainingDaily,
           quota.remainingMonthly,
-          50
+          30
         );
 
         sendEvent({
@@ -184,6 +188,36 @@ export async function POST(req: Request) {
             subjectTemplate,
             bodyTemplate,
           });
+
+          const policy = evaluateOutboundPolicyGuardrails({
+            lead: item.lead,
+            subject: personalized.subject,
+            body: personalized.body,
+            requireHumanApproval: true,
+            humanApproved: true,
+          });
+
+          if (!policy.allowed) {
+            failedCount++;
+            await updateSheetRowStatus(
+              authClient,
+              spreadsheetId,
+              sheetName,
+              item.rowNumber,
+              item.statusColIndex,
+              policy.status === 'escalated' ? 'Escalated - Human Review' : 'Blocked - Policy'
+            );
+            sendEvent({
+              type: 'lead_failed',
+              rowNumber: item.rowNumber,
+              current: idx + 1,
+              total: leads.length,
+              email: recipientEmail,
+              error: policy.reason,
+              message: `Row ${item.rowNumber}: Held by policy guardrail (${policy.reason})`,
+            });
+            continue;
+          }
 
           // Step 2: Send via Gmail
           sendEvent({
@@ -261,8 +295,8 @@ export async function POST(req: Request) {
           // Anti-Spam Humanized Delay between 45 and 90 seconds (Skip delay after the last lead)
           const isLastLead = idx === leads.length - 1;
           if (!isLastLead && !req.signal.aborted) {
-            // Randomized 45 to 90 seconds
-            const delaySeconds = Math.floor(Math.random() * (90 - 45 + 1)) + 45;
+            // Randomized 45 to 90 seconds enforced deterministically by server
+            const delaySeconds = computeHumanizedDelaySeconds();
 
             sendEvent({
               type: 'delay_start',

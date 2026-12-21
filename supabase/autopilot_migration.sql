@@ -108,9 +108,9 @@ BEGIN
   END IF;
 END $$;
 
--- Automatically grant admins Autopilot access on existing admin subscriptions
+-- Automatically grant admins Autopilot access on existing admin subscriptions (30/day cap)
 UPDATE public.subscriptions s
 SET autopilot_enabled = TRUE,
-    daily_research_limit = GREATEST(COALESCE(s.daily_research_limit, 0), 50)
+    daily_research_limit = 30
 FROM public.profiles p
 WHERE s.user_id = p.id AND p.role = 'admin';

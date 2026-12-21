@@ -96,27 +96,56 @@ export const DEFAULT_AUTOPILOT_CITIES: AutopilotCityTarget[] = [
   { country: 'Italy', code: 'IT', city: 'Milan', limit: 4 },
 ];
 
+export interface EcommerceVerticalDefinition {
+  id: string;
+  label: string;
+  keywords: string[];
+}
+
+/**
+ * All 16 qualified DTC / E-commerce verticals supported for 6–12 month store
+ * discovery and support-gap qualification.
+ */
+export const ECOMMERCE_VERTICALS: EcommerceVerticalDefinition[] = [
+  { id: 'skincare', label: 'Skincare', keywords: ['skincare', 'serum', 'cleanser', 'moisturizer', 'cosmetics', 'dermatology'] },
+  { id: 'fashion', label: 'Fashion', keywords: ['fashion', 'boutique', 'couture', 'wardrobe', 'style'] },
+  { id: 'apparel', label: 'Apparel', keywords: ['apparel', 'clothing', 'streetwear', 'knitwear', 'denim', 'garments'] },
+  { id: 'lifestyle', label: 'Lifestyle', keywords: ['lifestyle', 'homeware', 'home decor', 'everyday carry', 'living'] },
+  { id: 'athleisure', label: 'Athleisure', keywords: ['athleisure', 'activewear', 'leggings', 'sportswear', 'gymwear', 'yoga'] },
+  { id: 'footwear', label: 'Footwear', keywords: ['footwear', 'sneakers', 'shoes', 'boots', 'sandals', 'loafers'] },
+  { id: 'jewelry', label: 'Jewelry', keywords: ['jewelry', 'jewellery', 'necklace', 'earrings', 'rings', 'bracelets'] },
+  { id: 'eyewear', label: 'Eyewear', keywords: ['eyewear', 'sunglasses', 'glasses', 'optical', 'frames'] },
+  { id: 'bags_luggage', label: 'Bags & Luggage', keywords: ['bags', 'luggage', 'handbag', 'backpack', 'suitcase', 'travel gear', 'leather goods'] },
+  { id: 'haircare', label: 'Haircare', keywords: ['haircare', 'shampoo', 'conditioner', 'scalp', 'curls', 'hair oil'] },
+  { id: 'fragrance', label: 'Fragrance', keywords: ['fragrance', 'perfume', 'parfum', 'cologne', 'scent', 'aroma'] },
+  { id: 'baby_maternity', label: 'Baby & Maternity', keywords: ['baby', 'maternity', 'nursery', 'newborn', 'toddler', 'stroller'] },
+  { id: 'pet_supplies', label: 'Pet Supplies', keywords: ['pet supplies', 'pet', 'dog', 'cat', 'collar', 'leash', 'pet care'] },
+  { id: 'wellness', label: 'Wellness', keywords: ['wellness', 'supplements', 'vitamins', 'adaptogens', 'self-care', 'nutrition'] },
+  { id: 'coffee_tea', label: 'Coffee & Tea', keywords: ['coffee', 'roastery', 'espresso', 'matcha', 'tea', 'specialty coffee'] },
+  { id: 'consumer_tech', label: 'Consumer Tech', keywords: ['consumer tech', 'gadgets', 'earbuds', 'chargers', 'smart home', 'tech accessories'] },
+];
+
 export const RESEARCH_PROMPT_PRESETS = [
   {
-    label: 'E-com Customer Support',
+    label: 'Beauty, Skincare & Fragrance',
     prompt:
-      'Find 6 to 12 month old e-commerce stores in skincare, fashion, apparel, and lifestyle that handle daily order/refund inquiries manually without 24/7 customer support coverage.',
+      'Find 6 to 12 month old e-commerce stores in skincare, haircare, fragrance, and wellness that handle daily order, shade/scent, and refund inquiries manually without 24/7 support coverage.',
     offerContext:
-      'Dedicated E-commerce Customer Support & Store Admin specialist managing tickets, live chat, order tracking, and refunds.',
+      'Dedicated E-commerce Customer Support & AI Automation specialist managing tickets, live chat, order tracking, and refunds.',
   },
   {
-    label: 'AI Chatbot Automation',
+    label: 'Fashion, Apparel & Accessories',
     prompt:
-      'Find growing online stores and web apps in beauty, electronics, fitness, and home decor that do not have an AI customer support chatbot or automated order-tracking assistant installed.',
+      'Find 6 to 12 month old online stores in fashion, apparel, athleisure, footwear, jewelry, eyewear, and bags/luggage with high sizing/exchange questions and no AI customer support bot.',
     offerContext:
-      'AI Support & Workflow Automation service that resolves 70% of repetitive customer questions 24/7 and boosts checkout conversions.',
+      'AI Support & Store CX Automation resolving sizing, order tracking, and return/exchange tickets 24/7.',
   },
   {
-    label: 'Shopify Store Admin VA',
+    label: 'Lifestyle, Baby, Pets, Coffee & Tech',
     prompt:
-      'Find active Shopify stores in clothing, accessories, supplements, and pet supplies that need reliable daily store administration, product management, and customer inbox support.',
+      'Find 6 to 12 month old DTC stores in lifestyle, baby/maternity, pet supplies, coffee/tea, and consumer tech lacking live chat or automated order-tracking support.',
     offerContext:
-      'Verified Shopify Store Admin & Customer Experience partner freeing founders from daily operational and inbox bottlenecks.',
+      'Verified E-commerce Support & Workflow Automation partner reducing ticket response times and freeing founders from inbox overload.',
   },
 ];
 

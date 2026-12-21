@@ -42,7 +42,7 @@ export default async function AdminOverviewPage() {
     0
   );
   const totalDailyCapacity = (subscriptions || []).reduce(
-    (acc, s: any) => acc + (s.daily_limit ?? s.daily_email_limit ?? 50),
+    (acc, s: any) => acc + Math.min(30, s.daily_limit ?? s.daily_email_limit ?? 30),
     0
   );
 
@@ -179,7 +179,7 @@ export default async function AdminOverviewPage() {
             <ArrowRight className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" />
           </h3>
           <p className="text-xs text-slate-500 leading-relaxed">
-            Monitor daily (50) and monthly (1,500) email consumption, review reset dates, and trigger manual quota resets.
+            Monitor daily (30) and monthly (900) email consumption, review reset dates, and trigger manual quota resets.
           </p>
         </Link>
       </div>

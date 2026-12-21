@@ -175,8 +175,8 @@ export async function approveUserPayment(
 
       const baseUpdate: Record<string, unknown> = {
         plan_name: isAutopilotUpgrade ? 'Autopilot Pro' : 'Starter Monthly 3000',
-        daily_limit: 50,
-        monthly_limit: 1500,
+        daily_limit: 30,
+        monthly_limit: 900,
         daily_sent: 0,
         monthly_sent: 0,
         last_reset_date: todayStr,
@@ -190,7 +190,7 @@ export async function approveUserPayment(
             ? {
                 ...baseUpdate,
                 autopilot_enabled: true,
-                daily_research_limit: 50,
+                daily_research_limit: 30,
               }
             : baseUpdate) as any
         )
@@ -215,8 +215,8 @@ export async function approveUserPayment(
           user_id: userId,
           plan_name: 'Starter Monthly 3000',
           price_pkr: 3000,
-          daily_limit: 50,
-          monthly_limit: 1500,
+          daily_limit: 30,
+          monthly_limit: 900,
           daily_sent: 0,
           monthly_sent: 0,
           expires_at: expiresAt.toISOString(),
@@ -371,8 +371,8 @@ export async function getAllQuotas(): Promise<{
 
     const mapped = (data || []).map((row: any) => ({
       ...row,
-      daily_email_limit: row.daily_limit ?? row.daily_email_limit ?? 50,
-      monthly_email_limit: row.monthly_limit ?? row.monthly_email_limit ?? 1500,
+      daily_email_limit: Math.min(30, row.daily_limit ?? row.daily_email_limit ?? 30),
+      monthly_email_limit: Math.min(900, row.monthly_limit ?? row.monthly_email_limit ?? 900),
       daily_emails_sent: row.daily_sent ?? row.daily_emails_sent ?? 0,
       monthly_emails_sent: row.monthly_sent ?? row.monthly_emails_sent ?? 0,
       profiles: row.profiles

@@ -13,6 +13,8 @@ import {
 import { queueLeadsForQStashDispatch } from '@/lib/lead-research/runner';
 import { getSearchProviderStatus } from '@/lib/lead-research/search-provider';
 import { isQStashConfigured } from '@/lib/qstash';
+import { generatePersonalizedEmail } from '@/lib/ai-personalizer';
+import { evaluateOutboundPolicyGuardrails } from '@/lib/policy-guardrails';
 
 function extractSheetId(input: string): string {
   const trimmed = (input || '').trim();
@@ -162,9 +164,12 @@ export async function toggleAutopilotSchedule(
   }
 }
 
-export async function queuePendingReviewLeads(): Promise<{
+export async function queuePendingReviewLeads(
+  selectedLeadIds?: string[]
+): Promise<{
   success: boolean;
   queuedCount?: number;
+  escalatedCount?: number;
   notice?: string;
   error?: string;
 }> {
@@ -177,7 +182,7 @@ export async function queuePendingReviewLeads(): Promise<{
     if (!user) return { success: false, error: 'Unauthorized.' };
 
     const adminSupabase = createAdminClient();
-    const { data: pendingLeads, error } = await adminSupabase
+    let query = adminSupabase
       .from('discovered_leads')
       .select('*')
       .eq('user_id', user.id)
@@ -185,28 +190,120 @@ export async function queuePendingReviewLeads(): Promise<{
       .order('created_at', { ascending: true })
       .limit(50);
 
+    if (Array.isArray(selectedLeadIds) && selectedLeadIds.length > 0) {
+      query = query.in('id', selectedLeadIds);
+    }
+
+    const { data: pendingLeads, error } = await query;
+
     if (error) return { success: false, error: error.message };
 
     const rows = (pendingLeads || []) as unknown as DiscoveredLeadRow[];
     if (rows.length === 0) {
-      return { success: false, error: 'No pending review leads found to queue.' };
+      return { success: false, error: 'No pending review leads found to approve & queue.' };
     }
 
     const res = await queueLeadsForQStashDispatch({
       userId: user.id,
       leads: rows,
+      humanApproved: true,
     });
 
     revalidatePath('/dashboard');
     return {
       success: true,
       queuedCount: res.queuedCount,
+      escalatedCount: res.escalatedCount,
       notice: res.notice,
     };
   } catch (err: unknown) {
     return {
       success: false,
       error: err instanceof Error ? err.message : 'Failed to queue leads.',
+    };
+  }
+}
+
+export async function previewAutopilotLeadDraft(leadId: string): Promise<{
+  success: boolean;
+  subject?: string;
+  body?: string;
+  isAiGenerated?: boolean;
+  policyAllowed?: boolean;
+  policyStatus?: string;
+  policyReason?: string;
+  error?: string;
+}> {
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return { success: false, error: 'Unauthorized.' };
+
+    const adminSupabase = createAdminClient();
+    const [{ data: leadRow }, { data: cfgRow }] = await Promise.all([
+      adminSupabase
+        .from('discovered_leads')
+        .select('*')
+        .eq('id', leadId)
+        .eq('user_id', user.id)
+        .maybeSingle(),
+      adminSupabase
+        .from('autopilot_configs')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle(),
+    ]);
+
+    if (!leadRow) return { success: false, error: 'Lead not found.' };
+
+    const lead = leadRow as unknown as DiscoveredLeadRow;
+    const cfg = cfgRow as unknown as AutopilotConfigRow | null;
+
+    const subjectTemplate =
+      cfg?.subject_template || 'Quick question regarding {{Company}}';
+    const bodyTemplate =
+      cfg?.body_template ||
+      'Hi {{Name}},\n\nI noticed {{Company}} operates in {{Niche}}. Would you be open to a quick 5-minute chat this week?\n\nBest regards,\nOutreach Team';
+
+    const leadPayload = {
+      name: `${lead.store_name || 'Store'} Team`,
+      company: lead.store_name || lead.domain,
+      niche: lead.niche || 'E-commerce',
+      email: lead.email,
+      notes: lead.ai_signal || undefined,
+    };
+
+    const draft = await generatePersonalizedEmail({
+      lead: leadPayload,
+      subjectTemplate,
+      bodyTemplate,
+      useAi: cfg?.use_ai_personalization ?? true,
+    });
+
+    const policy = evaluateOutboundPolicyGuardrails({
+      lead: leadPayload,
+      subject: draft.subject,
+      body: draft.body,
+      requireHumanApproval: true,
+      humanApproved: true,
+    });
+
+    return {
+      success: true,
+      subject: draft.subject,
+      body: draft.body,
+      isAiGenerated: draft.isAiGenerated,
+      policyAllowed: policy.allowed,
+      policyStatus: policy.status,
+      policyReason: policy.reason,
+    };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Failed to generate draft preview.',
     };
   }
 }
@@ -415,9 +512,9 @@ export async function getAdminAutopilotTenants(): Promise<AdminAutopilotOverview
         sub && 'autopilot_enabled' in sub ? Boolean(sub.autopilot_enabled) : isAdmin;
       const limit =
         sub && typeof sub.daily_research_limit === 'number'
-          ? sub.daily_research_limit
+          ? Math.min(30, sub.daily_research_limit)
           : isAdmin
-          ? 50
+          ? 30
           : 0;
 
       return {
@@ -467,7 +564,7 @@ export async function updateTenantAutopilotAccess(params: {
     const adminSupabase = createAdminClient();
 
     const cleanLimit = params.enabled
-      ? Math.max(5, Math.min(200, Number(params.dailyResearchLimit) || 30))
+      ? Math.max(5, Math.min(30, Number(params.dailyResearchLimit) || 30))
       : 0;
 
     const { data: existingSub } = await adminSupabase
@@ -506,8 +603,8 @@ export async function updateTenantAutopilotAccess(params: {
         user_id: params.userId,
         plan_name: params.enabled ? 'Autopilot Pro' : 'Starter Monthly 3000',
         price_pkr: params.enabled ? 6500 : 3000,
-        daily_limit: 50,
-        monthly_limit: 1500,
+        daily_limit: 30,
+        monthly_limit: 900,
         daily_sent: 0,
         monthly_sent: 0,
         autopilot_enabled: params.enabled,

@@ -4,8 +4,9 @@ import { getAuthorizedClientForUser } from '@/lib/google';
 import { incrementQuotaUsage, validateUserQuota } from '@/lib/quota';
 import { generatePersonalizedEmail } from '@/lib/ai-personalizer';
 import { sendGmailMessage } from '@/lib/gmail-sender';
-import { updateSheetRowStatus } from '@/lib/sheets-sync';
+import { getSheetRowStatus, updateSheetRowStatus } from '@/lib/sheets-sync';
 import { verifyQStashOrCronRequest } from '@/lib/qstash';
+import { evaluateOutboundPolicyGuardrails } from '@/lib/policy-guardrails';
 import { AutopilotConfigRow, DiscoveredLeadRow } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -30,16 +31,28 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Unauthorized QStash signature.' }, { status: 401 });
   }
 
-  let payload: { userId?: string; leadId?: string } = {};
+  let payload: { userId?: string; leadId?: string; humanApproved?: boolean } = {};
   try {
     payload = JSON.parse(rawBody);
   } catch {
     return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
   }
 
-  const { userId, leadId } = payload;
+  const { userId, leadId, humanApproved = false } = payload;
   if (!userId || !leadId) {
     return NextResponse.json({ error: 'Missing userId or leadId.' }, { status: 400 });
+  }
+
+  // Deterministic human approval gate
+  if (!humanApproved) {
+    return NextResponse.json(
+      {
+        success: false,
+        blocked: true,
+        reason: 'Human approval flag missing; lead kept in Pending Review.',
+      },
+      { status: 200 }
+    );
   }
 
   const adminSupabase = createAdminClient();
@@ -109,14 +122,43 @@ export async function POST(req: Request) {
   try {
     const { oauth2Client, connection } = await getAuthorizedClientForUser(userId);
 
+    // Live Google Sheet idempotency check: skip if row is already marked 'Sent' in the sheet
+    if (config.sheet_id && lead.sheet_row_number && lead.status_col_index !== null) {
+      const currentCellStatus = await getSheetRowStatus(
+        oauth2Client,
+        config.sheet_id,
+        config.sheet_name || 'Sheet1',
+        lead.sheet_row_number,
+        lead.status_col_index
+      );
+      if (currentCellStatus.toLowerCase().startsWith('sent')) {
+        await adminSupabase
+          .from('discovered_leads')
+          .update({
+            dispatch_status: 'sent',
+            sent_at: lead.sent_at || new Date().toISOString(),
+            error_message: null,
+          } as any)
+          .eq('id', leadId);
+
+        return NextResponse.json({
+          success: true,
+          alreadySent: true,
+          message: 'Google Sheet row already marked Sent; skipped duplicate send.',
+        });
+      }
+    }
+
+    const leadPayload = {
+      name: `${lead.store_name || 'Store'} Team`,
+      company: lead.store_name || lead.domain,
+      niche: lead.niche || 'E-commerce',
+      email: lead.email,
+      notes: lead.ai_signal || undefined,
+    };
+
     const personalized = await generatePersonalizedEmail({
-      lead: {
-        name: `${lead.store_name || 'Store'} Team`,
-        company: lead.store_name || lead.domain,
-        niche: lead.niche || 'E-commerce',
-        email: lead.email,
-        notes: lead.ai_signal || undefined,
-      },
+      lead: leadPayload,
       subjectTemplate: config.subject_template,
       bodyTemplate: config.body_template,
       useAi: config.use_ai_personalization ?? true,
@@ -126,6 +168,49 @@ export async function POST(req: Request) {
       personalized.body,
       config.include_opt_out ?? true
     );
+
+    // Deterministic policy & escalation check on final subject/body before Gmail API call
+    const policy = evaluateOutboundPolicyGuardrails({
+      lead: leadPayload,
+      subject: personalized.subject,
+      body: finalBody,
+      requireHumanApproval: true,
+      humanApproved: Boolean(humanApproved),
+    });
+
+    if (!policy.allowed) {
+      const sheetHoldLabel =
+        policy.status === 'escalated' ? 'Escalated - Human Review' : 'Blocked - Policy';
+
+      await adminSupabase
+        .from('discovered_leads')
+        .update({
+          dispatch_status: 'pending_review',
+          error_message: policy.reason || 'Held by outbound policy guardrail.',
+        } as any)
+        .eq('id', leadId);
+
+      if (config.sheet_id && lead.sheet_row_number && lead.status_col_index !== null) {
+        await updateSheetRowStatus(
+          oauth2Client,
+          config.sheet_id,
+          config.sheet_name || 'Sheet1',
+          lead.sheet_row_number,
+          lead.status_col_index,
+          sheetHoldLabel
+        );
+      }
+
+      return NextResponse.json(
+        {
+          success: false,
+          blocked: true,
+          policyStatus: policy.status,
+          error: policy.reason,
+        },
+        { status: 200 }
+      );
+    }
 
     const sendRes = await sendGmailMessage({
       authClient: oauth2Client,

@@ -18,13 +18,20 @@ import { CampaignRunnerModal, CampaignPayload } from '@/components/CampaignRunne
 interface CampaignSetupProps {
   isGoogleConnected: boolean;
   remainingDailyQuota: number;
+  defaultSheetUrl?: string;
+  defaultSheetName?: string;
 }
 
-export function CampaignSetup({ isGoogleConnected, remainingDailyQuota }: CampaignSetupProps) {
+export function CampaignSetup({
+  isGoogleConnected,
+  remainingDailyQuota,
+  defaultSheetUrl = '',
+  defaultSheetName = 'Sheet1',
+}: CampaignSetupProps) {
   // Step A: Sheet Details
-  const [sheetUrl, setSheetUrl] = useState('');
+  const [sheetUrl, setSheetUrl] = useState(defaultSheetUrl);
   const [sheetId, setSheetId] = useState('');
-  const [sheetName, setSheetName] = useState('Sheet1');
+  const [sheetName, setSheetName] = useState(defaultSheetName || 'Sheet1');
   const [availableSheets, setAvailableSheets] = useState<string[]>([]);
   const [availableColumns, setAvailableColumns] = useState<string[]>([]);
   const [isFetchingColumns, setIsFetchingColumns] = useState(false);

@@ -108,7 +108,7 @@ export default function HomePage() {
                 <Send className="w-5 h-5" />
               </div>
               <div className="text-xs font-bold text-indigo-400">Step 4: Inbox Delivery</div>
-              <h4 className="text-sm font-bold text-white">50 Daily / 1,500 Monthly</h4>
+              <h4 className="text-sm font-bold text-white">30 Daily / 900 Monthly</h4>
               <p className="text-xs text-slate-400 leading-relaxed">
                 High-deliverability emails landed right in the primary inbox, converting prospects into booked calls.
               </p>
@@ -143,7 +143,7 @@ export default function HomePage() {
               </div>
               <div className="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 text-center">
                 <div className="text-xs text-slate-400">Monthly Capacity</div>
-                <div className="text-2xl font-black text-sky-400 mt-0.5">1,500 Emails</div>
+                <div className="text-2xl font-black text-sky-400 mt-0.5">900 Emails</div>
                 <div className="text-[11px] text-slate-400 mt-1">Multi-Tenant Rotation</div>
               </div>
             </div>

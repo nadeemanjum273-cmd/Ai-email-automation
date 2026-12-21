@@ -140,7 +140,7 @@ export default async function OnboardingStatusPage() {
               </div>
               <div className="p-3 bg-emerald-50/60 rounded-lg border border-emerald-100">
                 <div className="text-emerald-700 font-semibold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" /> 1,500 Emails / Mo
+                  <CheckCircle2 className="w-4 h-4" /> 900 Emails / Mo
                 </div>
                 <div className="text-[11px] text-emerald-600 mt-0.5">Multi-tenant inbox rotation</div>
               </div>

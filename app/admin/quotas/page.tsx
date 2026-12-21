@@ -14,7 +14,7 @@ export default async function AdminQuotasPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Tenant Quota Limits</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Track daily 50 and monthly 1,500 email limits across all active tenants with manual quota reset controls
+            Track daily 30 and monthly 900 email limits across all active tenants with manual quota reset controls
           </p>
         </div>
         <div>

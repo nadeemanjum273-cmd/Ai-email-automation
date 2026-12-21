@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getAuthorizedCampaignContext } from '@/lib/campaign-auth';
 import { incrementQuotaUsage } from '@/lib/quota';
-import { updateSheetRowStatus } from '@/lib/sheets-sync';
+import { getSheetRowStatus, updateSheetRowStatus } from '@/lib/sheets-sync';
 import { generatePersonalizedEmail, LeadData } from '@/lib/ai-personalizer';
 import { sendGmailMessage } from '@/lib/gmail-sender';
+import { evaluateOutboundPolicyGuardrails } from '@/lib/policy-guardrails';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,12 +55,63 @@ export async function POST(req: Request) {
   try {
     const { userId, quota, authClient, googleEmail } = auth.ctx;
 
+    // Idempotency check: skip if this row was already marked Sent in Google Sheets
+    if (rowNumber && typeof statusColIndex === 'number') {
+      const existingCell = await getSheetRowStatus(
+        authClient,
+        spreadsheetId,
+        sheetName,
+        rowNumber,
+        statusColIndex
+      );
+      if (existingCell.toLowerCase().startsWith('sent')) {
+        return NextResponse.json({
+          success: true,
+          alreadySent: true,
+          sheetUpdated: true,
+          remainingDaily: quota.remainingDaily,
+        });
+      }
+    }
+
     const personalized = await generatePersonalizedEmail({
       lead,
       subjectTemplate,
       bodyTemplate,
       useAi,
     });
+
+    // Deterministic server policy & escalation guardrail enforcement
+    const policy = evaluateOutboundPolicyGuardrails({
+      lead,
+      subject: personalized.subject,
+      body: personalized.body,
+      requireHumanApproval: true,
+      humanApproved: true,
+    });
+
+    if (!policy.allowed) {
+      if (rowNumber && typeof statusColIndex === 'number') {
+        await updateSheetRowStatus(
+          authClient,
+          spreadsheetId,
+          sheetName,
+          rowNumber,
+          statusColIndex,
+          policy.status === 'escalated' ? 'Escalated - Human Review' : 'Blocked - Policy'
+        );
+      }
+
+      return NextResponse.json(
+        {
+          success: false,
+          error: policy.reason || 'Blocked by outbound policy guardrail.',
+          policyStatus: policy.status,
+          isAiGenerated: personalized.isAiGenerated,
+        },
+        { status: 200 }
+      );
+    }
 
     const sendResult = await sendGmailMessage({
       authClient,

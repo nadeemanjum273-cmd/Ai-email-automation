@@ -15,11 +15,15 @@ import { toast } from 'sonner';
 
 export function SheetGuideCard() {
   const [isExpanded, setIsExpanded] = useState(true);
-  const [targetNiche, setTargetNiche] = useState('Real Estate Agencies in USA');
+  const [sheetMode, setSheetMode] = useState<'autopilot' | 'manual'>('autopilot');
+  const [targetNiche, setTargetNiche] = useState('Shopify Skincare & Apparel Stores');
   const [copied, setCopied] = useState(false);
 
-  const nicheText = targetNiche.trim() || 'B2B Service Agencies';
-  const geminiPrompt = `Create a cold outreach lead tracking table with the following exact column headers in Row 1: Full Name, Email, Company, Niche, Status. Fill in 10 sample rows for ${nicheText} with realistic contact names, business emails, company names, niche, and set the Status column to "Pending" for all rows.`;
+  const nicheText = targetNiche.trim() || 'Shopify E-commerce Stores';
+  const geminiPrompt =
+    sheetMode === 'autopilot'
+      ? `Create a clean lead tracking table starting in Row 1 with these exact 9 plain-text column headers: Full Name, Email, Company, Niche, Notes, Website, Store Age, Market, Status. Leave the data rows empty (do not add sample rows), and keep the Status column as plain text (or if using dropdown chips, allow these exact options: Pending, Queued, Sent, Failed, Escalated - Human Review).`
+      : `Create a cold outreach lead tracking table starting in Row 1 with these exact 9 column headers: Full Name, Email, Company, Niche, Notes, Website, Store Age, Market, Status. Fill in 10 sample rows for ${nicheText} with realistic contact names, business emails, company names, niche, support notes, website URL, store age, city/country market, and set Status to "Pending" as plain text.`;
 
   const handleCopyPrompt = async () => {
     try {
@@ -104,23 +108,51 @@ export function SheetGuideCard() {
               </button>
             </div>
 
-            {/* Target Niche Customizer */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <label
-                htmlFor="niche-prompt-input"
-                className="text-[11px] font-semibold text-slate-300 shrink-0"
+            {/* Sheet Mode Switcher (Autopilot Empty Table vs Manual Sample Rows) */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSheetMode('autopilot')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                  sheetMode === 'autopilot'
+                    ? 'bg-sky-500 text-white border-sky-400'
+                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                }`}
               >
-                Target Niche (Optional):
-              </label>
-              <input
-                id="niche-prompt-input"
-                type="text"
-                value={targetNiche}
-                onChange={(e) => setTargetNiche(e.target.value)}
-                placeholder="e.g. Dental Clinics in UK, E-commerce Brands"
-                className="flex-1 px-3 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
-              />
+                Autopilot Ready Sheet (Empty • 9 Columns)
+              </button>
+              <button
+                type="button"
+                onClick={() => setSheetMode('manual')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                  sheetMode === 'manual'
+                    ? 'bg-sky-500 text-white border-sky-400'
+                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                }`}
+              >
+                Manual Demo Sheet (With 10 Sample Rows)
+              </button>
             </div>
+
+            {/* Target Niche Customizer (only needed for Manual Demo mode) */}
+            {sheetMode === 'manual' && (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <label
+                  htmlFor="niche-prompt-input"
+                  className="text-[11px] font-semibold text-slate-300 shrink-0"
+                >
+                  Target Niche (Optional):
+                </label>
+                <input
+                  id="niche-prompt-input"
+                  type="text"
+                  value={targetNiche}
+                  onChange={(e) => setTargetNiche(e.target.value)}
+                  placeholder="e.g. Dental Clinics in UK, E-commerce Brands"
+                  className="flex-1 px-3 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+            )}
 
             {/* Prompt Code Box */}
             <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 font-mono text-xs text-emerald-300 leading-relaxed select-all">
@@ -128,8 +160,18 @@ export function SheetGuideCard() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-              <span className="font-semibold text-slate-300">Required Row 1 Headers:</span>
-              {['Full Name', 'Email', 'Company', 'Niche', 'Status'].map((header) => (
+              <span className="font-semibold text-slate-300">Autopilot &amp; Campaign Headers:</span>
+              {[
+                'Full Name',
+                'Email',
+                'Company',
+                'Niche',
+                'Notes',
+                'Website',
+                'Store Age',
+                'Market',
+                'Status',
+              ].map((header) => (
                 <code
                   key={header}
                   className="bg-slate-800 text-sky-300 border border-slate-700 px-2 py-0.5 rounded-md font-mono"

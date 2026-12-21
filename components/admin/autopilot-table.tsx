@@ -287,10 +287,10 @@ export function AutopilotAdminTable({
                         <input
                           type="range"
                           min={5}
-                          max={100}
+                          max={30}
                           step={5}
                           disabled={!row.autopilotEnabled || isBusy}
-                          value={row.autopilotEnabled ? row.dailyResearchLimit : 0}
+                          value={row.autopilotEnabled ? Math.min(30, row.dailyResearchLimit) : 0}
                           onChange={(e) =>
                             handleLimitChangeLocal(row.userId, Number(e.target.value))
                           }

@@ -144,22 +144,28 @@ export async function checkDomainAge(
     ageMonths: null,
     source: 'unknown',
     registeredAt: null,
-    label: 'Unknown (Hidden WHOIS)',
+    label: 'Unknown',
   };
 }
 
+/**
+ * Qualifies domain age against target window (default 6–12 months).
+ * IMPORTANT: GDPR-hidden or registry-redacted domains (ageMonths === null / source === 'unknown')
+ * are ALWAYS preserved as 'Unknown' and never discarded.
+ */
 export function matchesAgeFilter(
   ageResult: DomainAgeResult,
   minMonths: number,
   maxMonths: number,
-  includeUnknownAge: boolean
+  _includeUnknownAge: boolean = true
 ): boolean {
-  // If user selected wide/any age (0 to 0 or >= 120 max with 0 min)
-  if (minMonths <= 0 && maxMonths <= 0) return true;
-
-  if (ageResult.ageMonths === null) {
-    return includeUnknownAge;
+  // Never discard GDPR-hidden / registry-redacted WHOIS domains (.de, .fr, .it, .ae, .sa, .uk, etc.)
+  if (ageResult.ageMonths === null || ageResult.source === 'unknown') {
+    return true;
   }
+
+  // If user selected wide/any age (0 to 0)
+  if (minMonths <= 0 && maxMonths <= 0) return true;
 
   const effectiveMin = Math.max(0, minMonths);
   const effectiveMax = maxMonths > 0 ? maxMonths : 9999;

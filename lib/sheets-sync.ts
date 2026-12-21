@@ -8,6 +8,7 @@ export interface ColumnMapping {
   niche?: string;
   status?: string;
   company?: string;
+  notes?: string;
 }
 
 export interface SheetLeadRow {
@@ -24,6 +25,21 @@ export interface FetchPendingLeadsResult {
   totalPendingInSheet: number;
   statusColIndex: number;
   statusColLetter: string;
+}
+
+/**
+ * Neutralizes spreadsheet/CSV formula injection (=, +, -, @, |, %, or leading tabs/newlines
+ * followed by formula triggers) so untrusted scraped strings never execute in Google Sheets or Excel.
+ */
+export function sanitizeSheetCell(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  const cleaned = String(value).replace(/\0/g, '').trim();
+  if (!cleaned) return '';
+
+  if (/^[=+\-@|%]/.test(cleaned) || /^[\t\r\n]+[=+\-@|%]/.test(String(value))) {
+    return `'${cleaned}`;
+  }
+  return cleaned;
 }
 
 /**
@@ -94,7 +110,8 @@ export async function fetchPendingLeads(
   const nameIdx = findColIndex(columnMapping.name, ['name', 'full name', 'client']);
   const emailIdx = findColIndex(columnMapping.email, ['email', 'mail']);
   const nicheIdx = findColIndex(columnMapping.niche, ['niche', 'industry', 'category']);
-  const companyIdx = findColIndex(columnMapping.company, ['company', 'business', 'org']);
+  const companyIdx = findColIndex(columnMapping.company, ['company', 'business', 'org', 'store']);
+  const notesIdx = findColIndex(columnMapping.notes, ['notes', 'signal', 'support gap', 'context']);
   let statusIdx = findColIndex(columnMapping.status, ['status', 'state']);
 
   if (emailIdx === -1) {
@@ -112,7 +129,7 @@ export async function fetchPendingLeads(
       await sheets.spreadsheets.values.update({
         spreadsheetId,
         range: headerCell,
-        valueInputOption: 'USER_ENTERED',
+        valueInputOption: 'RAW',
         requestBody: {
           values: [['Status']],
         },
@@ -139,9 +156,16 @@ export async function fetchPendingLeads(
 
     const currentStatus = row[statusIdx] ? String(row[statusIdx]).trim() : '';
 
-    // If status already indicates sent, skip this lead
+    // Skip rows already Sent, actively Queued in QStash, Escalated for human review, or opted out
     const normalizedStatus = currentStatus.toLowerCase();
-    if (normalizedStatus === 'sent' || normalizedStatus.startsWith('sent')) {
+    if (
+      normalizedStatus === 'sent' ||
+      normalizedStatus.startsWith('sent') ||
+      normalizedStatus.startsWith('queued') ||
+      normalizedStatus.startsWith('escalated') ||
+      normalizedStatus.startsWith('unsubscribed') ||
+      normalizedStatus.startsWith('do not contact')
+    ) {
       continue;
     }
 
@@ -151,6 +175,7 @@ export async function fetchPendingLeads(
       const name = nameIdx !== -1 && row[nameIdx] ? String(row[nameIdx]).trim() : '';
       const niche = nicheIdx !== -1 && row[nicheIdx] ? String(row[nicheIdx]).trim() : '';
       const company = companyIdx !== -1 && row[companyIdx] ? String(row[companyIdx]).trim() : '';
+      const notes = notesIdx !== -1 && row[notesIdx] ? String(row[notesIdx]).trim() : undefined;
 
       pendingRows.push({
         rowNumber,
@@ -162,6 +187,7 @@ export async function fetchPendingLeads(
           email,
           niche,
           company,
+          notes,
         },
       });
     }
@@ -177,8 +203,38 @@ export async function fetchPendingLeads(
 }
 
 /**
- * Updates a specific row in the Google Sheet with Status = 'Sent',
- * along with timestamp and optionally a preview of the generated copy.
+ * Reads a single row's Status cell from Google Sheets to guarantee idempotency
+ * before outbound sending (never re-sends if already marked Sent).
+ */
+export async function getSheetRowStatus(
+  authClient: OAuth2Client,
+  spreadsheetId: string,
+  sheetName: string,
+  rowNumber: number,
+  statusColIndex: number
+): Promise<string> {
+  try {
+    const sheets = google.sheets({ version: 'v4', auth: authClient });
+    const targetSheet = sheetName?.trim() || 'Sheet1';
+    const colLetter = getColumnLetter(statusColIndex);
+    const range = `'${targetSheet}'!${colLetter}${rowNumber}`;
+
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range,
+      valueRenderOption: 'FORMATTED_VALUE',
+    });
+
+    const cell = res.data.values?.[0]?.[0];
+    return cell ? String(cell).trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Updates a specific row in the Google Sheet with Status (e.g. 'Sent', 'Queued', 'Escalated')
+ * using RAW input mode + formula-injection sanitization.
  */
 export async function updateSheetRowStatus(
   authClient: OAuth2Client,
@@ -191,21 +247,40 @@ export async function updateSheetRowStatus(
   generatedCopy?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    void timestamp;
+    void generatedCopy;
     const sheets = google.sheets({ version: 'v4', auth: authClient });
     const targetSheet = sheetName?.trim() || 'Sheet1';
 
     const colLetter = getColumnLetter(statusColIndex);
     const range = `'${targetSheet}'!${colLetter}${rowNumber}`;
 
-    // Update Status cell
-    await sheets.spreadsheets.values.update({
-      spreadsheetId,
-      range,
-      valueInputOption: 'USER_ENTERED',
-      requestBody: {
-        values: [[status]],
-      },
-    });
+    // Update Status cell safely using RAW mode + formula-injection sanitizer
+    try {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId,
+        range,
+        valueInputOption: 'RAW',
+        requestBody: {
+          values: [[sanitizeSheetCell(status)]],
+        },
+      });
+    } catch (innerErr: unknown) {
+      const msg = innerErr instanceof Error ? innerErr.message : '';
+      // Graceful fallback if an old Google Sheet has strict dropdown validation allowing only Pending/Sent
+      if (msg.toLowerCase().includes('validation') && status !== 'Sent' && status !== 'Pending') {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId,
+          range,
+          valueInputOption: 'RAW',
+          requestBody: {
+            values: [['Pending']],
+          },
+        });
+      } else {
+        throw innerErr;
+      }
+    }
 
     return { success: true };
   } catch (error: unknown) {

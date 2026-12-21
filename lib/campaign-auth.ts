@@ -32,7 +32,7 @@ export async function getAuthorizedCampaignContext(): Promise<
     return {
       ok: false,
       status: 403,
-      error: quota.error || 'Email quota exceeded. Daily max is 50, monthly max is 1,500.',
+      error: quota.error || 'Email quota exceeded. Daily max is 30, monthly max is 900.',
     };
   }
 

@@ -1,5 +1,6 @@
 import { google } from 'googleapis';
 import type { OAuth2Client } from 'google-auth-library';
+import { sanitizeSheetCell } from '@/lib/sheets-sync';
 
 export interface SheetAppendLeadInput {
   storeName: string;
@@ -31,8 +32,43 @@ const DEFAULT_AUTOPILOT_HEADERS = [
 ];
 
 /**
- * Ensures the destination Google Sheet tab has usable headers and appends discovered leads,
- * returning exact 1-based row numbers and status column index so QStash can update Status = 'Sent'.
+ * Reads all existing emails already present in the destination Google Sheet
+ * so previous-day or manually entered leads are NEVER duplicated or overwritten.
+ */
+export async function getExistingSheetEmails(params: {
+  authClient: OAuth2Client;
+  spreadsheetId: string;
+  sheetName: string;
+}): Promise<Set<string>> {
+  const existingSet = new Set<string>();
+  try {
+    const sheets = google.sheets({ version: 'v4', auth: params.authClient });
+    const targetSheet = params.sheetName?.trim() || 'Sheet1';
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: params.spreadsheetId,
+      range: `'${targetSheet}'!A1:ZZ`,
+      valueRenderOption: 'FORMATTED_VALUE',
+    });
+
+    const rows = res.data.values || [];
+    for (let i = 1; i < rows.length; i++) {
+      for (const cell of rows[i] || []) {
+        const val = String(cell ?? '').trim().toLowerCase();
+        if (val.includes('@') && val.includes('.')) {
+          existingSet.add(val);
+        }
+      }
+    }
+  } catch {
+    // Non-fatal; DB deduplication still runs
+  }
+  return existingSet;
+}
+
+/**
+ * Ensures the destination Google Sheet tab has usable headers and appends discovered leads
+ * strictly BELOW all existing rows (never erasing or overwriting previous days' data),
+ * using RAW mode + formula-injection sanitization.
  */
 export async function appendDiscoveredLeadsToSheet(params: {
   authClient: OAuth2Client;
@@ -44,7 +80,7 @@ export async function appendDiscoveredLeadsToSheet(params: {
 
   const sheets = google.sheets({ version: 'v4', auth: params.authClient });
   const targetSheet = params.sheetName?.trim() || 'Sheet1';
-  const readRange = `'${targetSheet}'!A1:Z`;
+  const readRange = `'${targetSheet}'!A1:ZZ`;
 
   const existing = await sheets.spreadsheets.values.get({
     spreadsheetId: params.spreadsheetId,
@@ -56,14 +92,13 @@ export async function appendDiscoveredLeadsToSheet(params: {
   let headers: string[] = [];
 
   if (existingRows.length === 0 || existingRows[0].every((cell) => !String(cell || '').trim())) {
-    // Initialize clean Autopilot headers in Row 1
     headers = [...DEFAULT_AUTOPILOT_HEADERS];
     await sheets.spreadsheets.values.update({
       spreadsheetId: params.spreadsheetId,
       range: `'${targetSheet}'!A1`,
-      valueInputOption: 'USER_ENTERED',
+      valueInputOption: 'RAW',
       requestBody: {
-        values: [headers],
+        values: [headers.map((h) => sanitizeSheetCell(h))],
       },
     });
   } else {
@@ -83,16 +118,15 @@ export async function appendDiscoveredLeadsToSheet(params: {
   };
 
   let emailCol = findCol(['email', 'mail']);
-  let nameCol = findCol(['name', 'full name', 'owner', 'contact']);
+  const nameCol = findCol(['name', 'full name', 'owner', 'contact']);
   let companyCol = findCol(['company', 'store', 'business', 'brand']);
   let nicheCol = findCol(['niche', 'industry', 'category']);
   let notesCol = findCol(['notes', 'signal', 'pain point', 'context']);
-  let websiteCol = findCol(['website', 'url', 'domain', 'site']);
-  let ageCol = findCol(['store age', 'age']);
-  let marketCol = findCol(['market', 'city', 'location', 'country']);
+  const websiteCol = findCol(['website', 'url', 'domain', 'site']);
+  const ageCol = findCol(['store age', 'age']);
+  const marketCol = findCol(['market', 'city', 'location', 'country']);
   let statusCol = findCol(['status', 'state']);
 
-  // Ensure critical Email & Status columns exist even on custom sheets
   let headersChanged = false;
   if (emailCol === -1) {
     emailCol = headers.length;
@@ -124,27 +158,40 @@ export async function appendDiscoveredLeadsToSheet(params: {
     await sheets.spreadsheets.values.update({
       spreadsheetId: params.spreadsheetId,
       range: `'${targetSheet}'!A1`,
-      valueInputOption: 'USER_ENTERED',
+      valueInputOption: 'RAW',
       requestBody: {
-        values: [headers],
+        values: [headers.map((h) => sanitizeSheetCell(h))],
       },
     });
   }
 
   const totalCols = headers.length;
-  const startRowNumber = Math.max(existingRows.length, 1) + 1;
+
+  // Find the absolute last row containing ANY non-empty value across ALL columns
+  // so previous-day or manually added rows are NEVER overwritten or erased.
+  let lastDataRowOneBased = 1; // Row 1 is headers
+  for (let i = 1; i < existingRows.length; i++) {
+    const r = existingRows[i] || [];
+    const hasAnyData = r.some((cell) => String(cell ?? '').trim() !== '');
+    if (hasAnyData) {
+      lastDataRowOneBased = i + 1;
+    }
+  }
+  const startRowNumber = lastDataRowOneBased + 1;
 
   const formattedRows = params.leads.map((lead) => {
     const row = new Array<string>(totalCols).fill('');
-    if (nameCol !== -1) row[nameCol] = `${lead.storeName} Team`;
-    if (emailCol !== -1) row[emailCol] = lead.email;
-    if (companyCol !== -1) row[companyCol] = lead.storeName;
-    if (nicheCol !== -1) row[nicheCol] = lead.niche;
-    if (notesCol !== -1) row[notesCol] = lead.aiSignal;
-    if (websiteCol !== -1) row[websiteCol] = lead.websiteUrl;
-    if (ageCol !== -1) row[ageCol] = lead.ageLabel;
-    if (marketCol !== -1) row[marketCol] = `${lead.city}, ${lead.countryCode}`;
-    if (statusCol !== -1) row[statusCol] = lead.initialStatus;
+    if (nameCol !== -1) row[nameCol] = sanitizeSheetCell(`${lead.storeName} Team`);
+    if (emailCol !== -1) row[emailCol] = sanitizeSheetCell(lead.email);
+    if (companyCol !== -1) row[companyCol] = sanitizeSheetCell(lead.storeName);
+    if (nicheCol !== -1) row[nicheCol] = sanitizeSheetCell(lead.niche);
+    if (notesCol !== -1) row[notesCol] = sanitizeSheetCell(lead.aiSignal);
+    if (websiteCol !== -1) row[websiteCol] = sanitizeSheetCell(lead.websiteUrl);
+    if (ageCol !== -1) row[ageCol] = sanitizeSheetCell(lead.ageLabel);
+    if (marketCol !== -1) {
+      row[marketCol] = sanitizeSheetCell(`${lead.city}, ${lead.countryCode}`);
+    }
+    if (statusCol !== -1) row[statusCol] = sanitizeSheetCell(lead.initialStatus);
     return row;
   });
 
@@ -152,7 +199,7 @@ export async function appendDiscoveredLeadsToSheet(params: {
   await sheets.spreadsheets.values.update({
     spreadsheetId: params.spreadsheetId,
     range: endRange,
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: 'RAW',
     requestBody: {
       values: formattedRows,
     },
