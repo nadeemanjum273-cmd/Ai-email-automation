@@ -23,10 +23,15 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files (NEVER COMMIT SECRETS)
-.env*.local
 .env
-.env.production
-.env.development
+.env.*
+!.env.example
+
+# python (if any helper scripts are added)
+__pycache__/
+*.py[cod]
+venv/
+.venv/
 
 # vercel
 .vercel

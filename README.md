@@ -1,88 +1,80 @@
-# AI Email coldreach - Multi-Tenant Cold Outreach SaaS
+# AI Email ColdReach — Multi-Tenant Cold Outreach & AI Personalization SaaS
 
-Phase 1 of our multi-tenant cold email outreach SaaS built using **Next.js 14+ (App Router)**, **TypeScript**, **Tailwind CSS**, **Lucide-React**, and **@supabase/ssr**.
-
----
-
-## 🎯 Target Business Model
-
-| Configuration | Value | Details |
-| :--- | :--- | :--- |
-| **Plan Price** | `PKR 3,000 / Month` | 30-day recurring subscription cycle |
-| **Daily Quota** | `50 Emails / Day` | Daily limit per tenant with automated reset |
-| **Monthly Quota** | `1,500 Emails / Month` | Monthly capacity per tenant |
-| **Pakistani Payments** | JazzCash, Easypaisa, Local Bank Transfer | Manual TID and screenshot submission |
-| **Access Gate** | Admin Approval Required | New clients stay `pending` until admin approves proof |
+> **🔗 Live Demo:** `[INSERT_LIVE_DEMO_URL_HERE]`  
+> **🎥 Video Walkthrough:** `[INSERT_YOUTUBE_DEMO_VIDEO_URL_HERE]`
 
 ---
 
-## 📂 Project Architecture
+## 💼 Business Value Summary
 
-```
-├── app/
-│   ├── actions/
-│   │   └── admin.ts              # Server actions: getPendingRequests, approveUserPayment, rejectUserPayment
-│   ├── admin/
-│   │   ├── layout.tsx            # Admin sidebar navigation & quota monitors
-│   │   └── requests/
-│   │       └── page.tsx          # Admin Verification Panel (Server Component)
-│   ├── dashboard/
-│   │   └── page.tsx              # Tenant dashboard with live 50/day and 1,500/mo quota tracking
-│   ├── onboarding/
-│   │   ├── payment/page.tsx      # Client payment submission (TID & Screenshot)
-│   │   └── status/page.tsx       # Pending/Rejected status screen for clients
-│   ├── login/page.tsx            # Tenant registration & sign in
-│   ├── globals.css               # Tailwind CSS base styles
-│   ├── layout.tsx                # Root layout with Sonner toast notifications
-│   └── page.tsx                  # Marketing / landing page
-├── components/
-│   └── admin/
-│       └── requests-table.tsx    # Interactive Admin Table (Approve, Reject, Screenshot viewer, Copy TID)
-├── lib/
-│   └── supabase/
-│       ├── client.ts             # Browser Supabase client (@supabase/ssr)
-│       ├── server.ts             # Server Supabase client with cookie storage (@supabase/ssr)
-│       ├── middleware.ts         # Session update & route authorization logic
-│       └── admin.ts              # Service Role Supabase client (bypasses RLS for admin approvals)
-├── supabase/
-│   └── schema.sql                # Complete PostgreSQL schema, RLS policies, and triggers
-├── types/
-│   └── database.ts               # End-to-end typed Supabase Database schema definitions
-├── middleware.ts                 # Next.js Edge Middleware route protection
-└── .env.example                  # Environment variable configuration template
-```
+**AI Email ColdReach** is a production-ready, multi-tenant cold email outreach SaaS platform designed for agencies, freelancers, and B2B growth teams. Instead of paying for expensive enterprise outreach tools or risking domain reputation with bulk blasts, clients connect their own **Gmail** and **Google Sheets** in one click, personalize every prospect email using **Google Gemini AI** based on each lead's niche and company, and dispatch campaigns with **anti-spam humanized delays (45–90 seconds)**.
+
+The platform includes a complete **SaaS monetization & governance layer**—featuring subscription onboarding with payment proof verification (TID + screenshot), automated daily/monthly sending quotas (`50/day`, `1,500/month`), subscription renewals, and an **Admin Approval Hub** to manage tenants and revenue.
 
 ---
 
-## 🚀 Setup & Installation
+## ✨ Key Features
 
-### 1. Database Schema Setup (Supabase)
-Run the migration file located at [supabase/schema.sql](file:///c:/Users/HP-PC/Desktop/Antigravity/Email%20cold%20reach/supabase/schema.sql) in your Supabase SQL Editor. It creates:
-- `public.profiles`: Stores client/admin roles and account statuses (`pending`, `active`, `suspended`).
-- `public.subscriptions`: Tracks plan limits (50 daily / 1,500 monthly) and 30-day expiration timestamps.
-- `public.payment_requests`: Stores transaction IDs (TID), screenshot URLs, and admin review audit trails.
-- RLS Policies & automatic profile creation triggers on user signup.
+- **1-Click Google OAuth Integration (Gmail + Google Sheets):** Securely connects each client's Google account with scoped permissions (`gmail.send` and `spreadsheets`) so emails send directly from their own inbox.
+- **Live Google Sheets Sync & Dynamic Column Mapping:** Fetches spreadsheet tabs and row headers in real time, allowing clients to map `Name`, `Email`, `Company`, `Niche`, and `Status` columns and automatically update lead statuses (`Sent` / `Failed`) back to the sheet.
+- **Google Gemini AI Niche Personalization:** Tailors email copy for each prospect's business and niche while preserving exact portfolio/profile URLs and closing signatures. Includes a live **Preview Lead #1** check before launching.
+- **Anti-Spam Humanized Throttling:** Executes sends per lead with randomized 45–90 second intervals, avoiding serverless timeouts and protecting sender domain reputation.
+- **Multi-Tenant Quota Enforcement & Automated Resets:** Enforces per-tenant daily (`50`) and monthly (`1,500`) limits with automated daily resets via Vercel Cron (`/api/cron/reset-quotas`).
+- **SaaS Onboarding & Subscription Renewal Flow:** Supports local payment workflows (JazzCash, Easypaisa, Bank Transfer) with Transaction ID (TID) and receipt screenshot uploads for both new signups and 30-day renewals.
+- **Admin Verification & Tenant Hub (`/admin`):** Role-protected admin panel to approve/reject payment requests, verify screenshots, extend 30-day subscriptions, monitor quotas, and suspend or activate tenant accounts.
 
-### 2. Environment Variables (.env.local)
-Copy `.env.example` to `.env.local`:
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Framework & Language** | Next.js 14 (App Router), React 18, TypeScript |
+| **Styling & UI** | Tailwind CSS, Lucide React, Sonner |
+| **Database & Auth** | Supabase (PostgreSQL, Row-Level Security, Auth, Storage) via `@supabase/ssr` |
+| **AI Engine** | Google Gemini API (`@google/genai`) |
+| **Google Integrations** | Google OAuth 2.0, Gmail API, Google Sheets API (`googleapis`) |
+| **Deployment & Automation** | Vercel, Vercel Cron Jobs |
+
+---
+
+## 🚀 Local Setup / Quick Start
+
+### 1. Clone the Repository
 ```bash
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+git clone <your-repo-url>
+cd "Email cold reach"
 ```
 
-### 3. Creating Your First Admin Account
-After registering via `/login`, promote your account to admin in Supabase SQL editor:
-```sql
-UPDATE public.profiles
-SET role = 'admin', status = 'active'
-WHERE email = 'your-email@domain.com';
+### 2. Install Dependencies
+```bash
+npm install
 ```
 
----
+### 3. Configure Environment Variables
+Copy `.env.example` to `.env.local` and fill in your credentials:
+```bash
+cp .env.example .env.local
+```
+Required variables in `.env.local`:
+- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
+- `NEXT_PUBLIC_APP_URL` (`http://localhost:3000` for local dev)
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
+- `GEMINI_API_KEY`
+- `CRON_SECRET`
 
-## 🛡️ Middleware Protection Rules
+### 4. Set Up the Database (Supabase)
+1. Open your Supabase project's **SQL Editor**.
+2. Run the schema in `supabase/schema.sql` to create `profiles`, `subscriptions`, `payment_requests`, `google_connections`, RLS policies, and auth triggers.
 
-- **/admin/\***: Requires an authenticated user with `role === 'admin'`. Unauthorized clients are redirected to `/dashboard`.
-- **/dashboard/\***: Requires an authenticated user with `status === 'active'`. Clients with `status === 'pending'` or `'suspended'` are redirected to `/onboarding/status`.
+### 5. Run the Development Server
+```bash
+npm run dev
+```
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
+### 6. Promote Your First Admin Account (Optional)
+Sign up through `/login`, then promote your user via Supabase SQL Editor or the built-in script:
+```bash
+npx tsx scripts/seed-admin.ts your-email@domain.com
+```

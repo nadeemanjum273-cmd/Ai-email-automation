@@ -4,6 +4,10 @@
     {
       "path": "/api/cron/reset-quotas",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/autopilot/cron",
+      "schedule": "0 6 * * *"
     }
   ],
   "functions": {
@@ -13,7 +17,15 @@
     },
     "app/api/cron/reset-quotas/route.ts": {
       "maxDuration": 60
+    },
+    "app/api/autopilot/cron/route.ts": {
+      "maxDuration": 60
+    },
+    "app/api/autopilot/run-tenant/route.ts": {
+      "maxDuration": 60
+    },
+    "app/api/autopilot/send-lead/route.ts": {
+      "maxDuration": 60
     }
   }
 }
-

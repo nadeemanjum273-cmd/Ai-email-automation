@@ -60,9 +60,12 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
     paymentId: string,
     userId: string,
     clientName: string,
-    isRenewal: boolean
+    isRenewal: boolean,
+    isAutopilotUpgrade: boolean = false
   ) => {
-    const confirmMsg = isRenewal
+    const confirmMsg = isAutopilotUpgrade
+      ? `Approve Autopilot Pro upgrade for ${clientName}? This unlocks AI Daily Lead Research (50 leads/day) + QStash Autopilot for 30 days.`
+      : isRenewal
       ? `Are you sure you want to approve renewal for ${clientName}? This will extend their subscription by 30 days and reset monthly sent emails to 0.`
       : `Are you sure you want to approve payment for ${clientName}? This will activate their subscription (PKR 3,000/mo, 50 daily / 1500 monthly emails).`;
 
@@ -72,15 +75,21 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
 
     setProcessingId(paymentId);
     const toastId = toast.loading(
-      isRenewal ? `Approving renewal for ${clientName}...` : `Approving payment for ${clientName}...`
+      isAutopilotUpgrade
+        ? `Unlocking Autopilot Pro for ${clientName}...`
+        : isRenewal
+        ? `Approving renewal for ${clientName}...`
+        : `Approving payment for ${clientName}...`
     );
 
     try {
-      const res = await approveUserPayment(paymentId, userId, isRenewal);
+      const res = await approveUserPayment(paymentId, userId, isRenewal, isAutopilotUpgrade);
 
       if (res.success) {
         toast.success(
-          isRenewal
+          isAutopilotUpgrade
+            ? `Autopilot Pro unlocked for ${clientName}! (50 daily leads + QStash Autopilot active).`
+            : isRenewal
             ? `Renewal approved! ${clientName}'s subscription was extended by 30 days and monthly quota reset to 0.`
             : `Payment approved! ${clientName} is now active with 50 daily / 1,500 monthly email quota.`,
           {
@@ -289,6 +298,7 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
                 filteredRequests.map((req) => {
                   const client = req.profiles;
                   const clientName = client?.full_name || 'Client';
+                  const isAutopilotUpgrade = req.request_type === 'autopilot_upgrade';
                   const isRenewal = req.request_type === 'renewal';
                   const isProcessing = processingId === req.id;
 
@@ -306,7 +316,11 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
                           <div>
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span>{clientName}</span>
-                              {isRenewal ? (
+                              {isAutopilotUpgrade ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                  Autopilot Upgrade
+                                </span>
+                              ) : isRenewal ? (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
                                   <RefreshCw className="w-2.5 h-2.5" />
                                   Renewal
@@ -412,7 +426,15 @@ export function RequestsTable({ initialRequests }: RequestsTableProps) {
                           <button
                             type="button"
                             disabled={isProcessing}
-                            onClick={() => handleApprove(req.id, req.user_id, clientName, isRenewal)}
+                            onClick={() =>
+                              handleApprove(
+                                req.id,
+                                req.user_id,
+                                clientName,
+                                isRenewal,
+                                isAutopilotUpgrade
+                              )
+                            }
                             className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                               isRenewal
                                 ? 'bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800'

@@ -120,7 +120,8 @@ export async function getPendingRequests(): Promise<{
 export async function approveUserPayment(
   paymentId: string,
   userId: string,
-  isRenewal: boolean = false
+  isRenewal: boolean = false,
+  isAutopilotUpgrade: boolean = false
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const adminUser = await verifyAdminAuth();
@@ -172,18 +173,36 @@ export async function approveUserPayment(
           : new Date(now);
       baseDate.setDate(baseDate.getDate() + 30);
 
-      const { error: subError } = await adminSupabase
+      const baseUpdate: Record<string, unknown> = {
+        plan_name: isAutopilotUpgrade ? 'Autopilot Pro' : 'Starter Monthly 3000',
+        daily_limit: 50,
+        monthly_limit: 1500,
+        daily_sent: 0,
+        monthly_sent: 0,
+        last_reset_date: todayStr,
+        expires_at: baseDate.toISOString(),
+      };
+
+      let { error: subError } = await adminSupabase
         .from('subscriptions')
-        .update({
-          plan_name: 'Starter Monthly 3000',
-          daily_limit: 50,
-          monthly_limit: 1500,
-          daily_sent: 0,
-          monthly_sent: 0,
-          last_reset_date: todayStr,
-          expires_at: baseDate.toISOString(),
-        } as any)
+        .update(
+          (isAutopilotUpgrade
+            ? {
+                ...baseUpdate,
+                autopilot_enabled: true,
+                daily_research_limit: 50,
+              }
+            : baseUpdate) as any
+        )
         .eq('user_id', userId);
+
+      if (subError && isAutopilotUpgrade && subError.message.includes('autopilot_enabled')) {
+        const fallback = await adminSupabase
+          .from('subscriptions')
+          .update(baseUpdate as any)
+          .eq('user_id', userId);
+        subError = fallback.error;
+      }
 
       if (subError) {
         console.error('Failed to update existing subscription:', subError);
@@ -213,6 +232,7 @@ export async function approveUserPayment(
     revalidatePath('/admin');
     revalidatePath('/admin/users');
     revalidatePath('/admin/quotas');
+    revalidatePath('/admin/autopilot');
     revalidatePath('/dashboard');
     return { success: true };
   } catch (err: unknown) {

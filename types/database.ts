@@ -32,6 +32,10 @@ export type Subscription = {
   monthly_email_limit: number;
   daily_emails_sent: number;
   monthly_emails_sent: number;
+  autopilot_enabled?: boolean;
+  daily_research_limit?: number;
+  daily_researched?: number;
+  last_research_reset_date?: string | null;
   last_reset_date?: string | null;
   starts_at: string | null;
   expires_at: string | null;
@@ -71,6 +75,74 @@ export type GoogleConnection = {
   is_connected: boolean;
   created_at: string;
   updated_at: string;
+};
+
+export type AutopilotCityTarget = {
+  country: string;
+  code: string;
+  city: string;
+  limit: number;
+};
+
+export type AutopilotSendMode = 'auto' | 'review';
+
+export type AutopilotConfigRow = {
+  id: string;
+  user_id: string;
+  is_active: boolean;
+  send_mode: AutopilotSendMode;
+  prompt: string;
+  offer_context: string;
+  cities: AutopilotCityTarget[];
+  min_age_months: number;
+  max_age_months: number;
+  include_unknown_age: boolean;
+  platform: string;
+  sheet_url: string;
+  sheet_id: string;
+  sheet_name: string;
+  subject_template: string;
+  body_template: string;
+  sender_name: string;
+  use_ai_personalization: boolean;
+  include_opt_out: boolean;
+  last_run_at: string | null;
+  last_run_summary: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DiscoveredLeadStatus =
+  | 'pending_review'
+  | 'queued'
+  | 'sent'
+  | 'failed'
+  | 'skipped';
+
+export type DiscoveredLeadRow = {
+  id: string;
+  user_id: string;
+  domain: string;
+  website_url: string;
+  store_name: string;
+  email: string;
+  email_source: string;
+  city: string;
+  country_code: string;
+  platform: string;
+  niche: string;
+  domain_age_months: number | null;
+  age_source: string;
+  ai_signal: string;
+  mx_valid: boolean;
+  sheet_row_number: number | null;
+  status_col_index: number | null;
+  dispatch_status: DiscoveredLeadStatus;
+  qstash_message_id: string | null;
+  scheduled_for: string | null;
+  sent_at: string | null;
+  error_message: string | null;
+  created_at: string;
 };
 
 export type Campaign = {
@@ -253,6 +325,22 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
+      };
+      autopilot_configs: {
+        Row: AutopilotConfigRow;
+        Insert: Partial<AutopilotConfigRow> & { user_id: string };
+        Update: Partial<AutopilotConfigRow>;
+        Relationships: [];
+      };
+      discovered_leads: {
+        Row: DiscoveredLeadRow;
+        Insert: Partial<DiscoveredLeadRow> & {
+          user_id: string;
+          domain: string;
+          email: string;
+        };
+        Update: Partial<DiscoveredLeadRow>;
         Relationships: [];
       };
     };

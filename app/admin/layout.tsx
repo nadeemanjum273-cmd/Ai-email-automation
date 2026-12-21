@@ -6,7 +6,8 @@ import {
   ShieldCheck, 
   BarChart3, 
   CheckCircle2, 
-  LogOut 
+  LogOut,
+  Sparkles
 } from 'lucide-react';
 
 export default function AdminLayout({
@@ -70,6 +71,18 @@ export default function AdminLayout({
           >
             <Mail className="w-4 h-4 text-slate-400" />
             Quota Limits
+          </Link>
+          <Link
+            href="/admin/autopilot"
+            className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-all"
+          >
+            <span className="flex items-center gap-2.5">
+              <Sparkles className="w-4 h-4 text-indigo-400" />
+              Autopilot Access
+            </span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+              Pro
+            </span>
           </Link>
         </nav>
 

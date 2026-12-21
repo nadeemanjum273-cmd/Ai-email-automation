@@ -18,6 +18,11 @@ import { SheetGuideCard } from '@/components/SheetGuideCard';
 import { CampaignSetup } from '@/components/CampaignSetup';
 import { SignOutButton } from '@/components/SignOutButton';
 import { RenewalSubscriptionButton } from '@/components/RenewalModal';
+import { AutopilotWizard } from '@/components/AutopilotWizard';
+import { AutopilotLockedCard } from '@/components/AutopilotLockedCard';
+import { AutopilotConfigRow, DiscoveredLeadRow } from '@/types/database';
+import { getSearchProviderStatus } from '@/lib/lead-research/search-provider';
+import { isQStashConfigured } from '@/lib/qstash';
 
 export const dynamic = 'force-dynamic';
 
@@ -94,16 +99,61 @@ export default async function DashboardPage({ searchParams }: DashboardProps) {
     .returns<GoogleConnection[]>()
     .maybeSingle();
 
-  // 5. Check if user has a pending renewal payment request
-  const { data: pendingPayment } = await adminSupabase
+  // 5. Check if user has a pending renewal or autopilot upgrade payment request
+  const { data: pendingPayments } = await adminSupabase
     .from('payment_requests')
-    .select('id')
+    .select('*')
     .eq('user_id', user.id)
-    .eq('status', 'pending')
-    .limit(1)
-    .maybeSingle();
+    .eq('status', 'pending');
 
-  const hasPendingRenewal = Boolean(pendingPayment);
+  const pendingList = (pendingPayments || []) as Array<{ id: string; request_type?: string | null }>;
+  const hasPendingRenewal = pendingList.some(
+    (p) => !p.request_type || p.request_type === 'renewal'
+  );
+  const hasPendingAutopilotUpgrade = pendingList.some(
+    (p) => p.request_type === 'autopilot_upgrade'
+  );
+
+  // 6. Option A Autopilot Access & Config (defensive if SQL migration not yet run)
+  const isAdmin = profile.role === 'admin';
+  const autopilotEnabled =
+    Boolean((subscription as any)?.autopilot_enabled) || isAdmin;
+  const dailyResearchLimit =
+    Number((subscription as any)?.daily_research_limit) > 0
+      ? Number((subscription as any)?.daily_research_limit)
+      : isAdmin
+      ? 50
+      : 0;
+  const dailyResearched = Number((subscription as any)?.daily_researched || 0);
+
+  let autopilotConfig: AutopilotConfigRow | null = null;
+  let discoveredLeads: DiscoveredLeadRow[] = [];
+
+  if (autopilotEnabled) {
+    const [cfgRes, leadsRes] = await Promise.all([
+      adminSupabase
+        .from('autopilot_configs')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle(),
+      adminSupabase
+        .from('discovered_leads')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(25),
+    ]);
+
+    if (!cfgRes.error && cfgRes.data) {
+      autopilotConfig = cfgRes.data as unknown as AutopilotConfigRow;
+    }
+    if (!leadsRes.error && leadsRes.data) {
+      discoveredLeads = leadsRes.data as unknown as DiscoveredLeadRow[];
+    }
+  }
+
+  const searchStatus = getSearchProviderStatus();
+  const qstashReady = isQStashConfigured();
 
   const isGoogleConnected = Boolean(googleConnection?.is_connected);
   const connectedGoogleEmail = googleConnection?.google_email || null;
@@ -312,7 +362,23 @@ export default async function DashboardPage({ searchParams }: DashboardProps) {
           />
         </div>
 
-        {/* 2. Client Sheet Generator Prompt & Usage Guide */}
+        {/* 2. AI Daily Lead Researcher & Autopilot (Design 2 Wizard OR Option A Locked Card) */}
+        {autopilotEnabled ? (
+          <AutopilotWizard
+            initialConfig={autopilotConfig}
+            initialLeads={discoveredLeads}
+            isGoogleConnected={isGoogleConnected}
+            dailyResearchLimit={dailyResearchLimit}
+            dailyResearched={dailyResearched}
+            activeSearchProvider={searchStatus.activeProvider}
+            qstashReady={qstashReady}
+            defaultSenderName={profile.full_name || ''}
+          />
+        ) : (
+          <AutopilotLockedCard hasPendingUpgrade={hasPendingAutopilotUpgrade} />
+        )}
+
+        {/* 3. Client Sheet Generator Prompt & Usage Guide */}
         <SheetGuideCard />
 
         {/* 3. Campaign & Sheet Setup Component */}
